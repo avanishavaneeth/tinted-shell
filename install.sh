@@ -60,12 +60,26 @@ fedora_prep() {
 
 RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
 case " $ID ${ID_LIKE:-} " in
+  *" opensuse-tumbleweed "*)
+    PREP="sudo zypper --non-interactive refresh"
+    add() { sudo zypper --non-interactive install "$@"; }
+    BUILD="cmake ninja gcc-c++ git pkgconf-pkg-config qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel qt6-shadertools-devel qt6-wayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel libgbm-devel vulkan-devel jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel"
+    RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
+    EXTRA="NetworkManager bluez pipewire wireplumber wl-clipboard tesseract-ocr libnotify-tools nautilus ffmpeg ImageMagick jq curl xdg-utils zenity upower qt6-webengine-imports qt6-declarative-imports" ;;
   *" fedora "*)
     PREP=fedora_prep
     add() { sudo dnf install -y "$@"; }
     BUILD="cmake ninja-build gcc-c++ git pkgconf-pkg-config qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel qt6-qtwayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel mesa-libgbm-devel vulkan-headers jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel qt6-qtwebengine qt6-qtsvg"
     RUN="$RUN swayosd kvantum qt5ct qt6ct"
     EXTRA="NetworkManager bluez pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils wl-clipboard tesseract tesseract-langpack-eng libnotify kde-connect nautilus yazi ffmpeg-free ImageMagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pillow python3-numpy rsms-inter-fonts firefox" ;;
+  *" artix "*)
+    add() { sudo pacman -S --needed --noconfirm "$@"; }
+    PREP="sudo pacman -Syu --noconfirm"
+    BUILD="base-devel cmake ninja git qt6-base qt6-declarative qt6-wayland qt6-svg qt6-shadertools qt6-webengine spirv-tools cli11 wayland wayland-protocols libdrm mesa vulkan-headers jemalloc libpipewire pam polkit glib2 libxcb"
+    RUN="$RUN swayosd kvantum qt5ct qt6ct"
+    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font firefox"
+    INIT=openrc; command -v dinitctl >/dev/null && INIT=dinit
+    EXTRA="$EXTRA bluez-$INIT networkmanager-$INIT" ;;
   *" arch "*)
     add() { sudo pacman -S --needed --noconfirm "$@"; }
     PREP="sudo pacman -Syu --noconfirm"
@@ -84,12 +98,12 @@ case " $ID ${ID_LIKE:-} " in
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
     RUN="gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
     EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
-  *) echo "Unsupported distro: $ID"; exit 1 ;;
+  *) echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
 
 banner
 case " $ID ${ID_LIKE:-} " in
-  *" debian "*) printf '\n %sDebian notice:%s some packages will not be supported.\n Please make sure the packages are installed properly.\n\n' "$Y" "$N" ;;
+  *" debian "*) printf '\n %sDebian, Ubuntu and Kali notice:%s some packages will not be supported.\n Please make sure the packages are installed properly.\n\n' "$Y" "$N" ;;
   *" gentoo "*) printf '\n %sGentoo:%s everything compiles from source, so this takes a long time.\n This will set USE flags, enable the GURU overlay and allow its testing packages.\n\n' "$Y" "$N" ;;
 esac
 confirm "Install Tinted?" || exit 0
@@ -115,6 +129,14 @@ gentoo_prep() {
 
 section "1/5  Packages"
 step "Preparing repositories" $PREP || die
+# Quickshell needs Qt 6.6 or newer; stop early on old Debian, Ubuntu or Kali
+if command -v apt-cache >/dev/null; then
+  qt=$(apt-cache policy qt6-base-dev 2>/dev/null | awk '/Candidate:/{print $2}')
+  if [[ -n $qt ]] && dpkg --compare-versions "$qt" lt 6.6; then
+    printf '\n %sThis release has Qt %s. Tinted needs Qt 6.6 or newer.%s\n' "$R" "$qt" "$N"; exit 1
+  fi
+fi
+[[ $ID == ubuntu ]] && EXTRA=${EXTRA/firefox-esr/firefox}
 step "Build tools" add $BUILD || die
 for p in $RUN $EXTRA; do step "$p" add "$p" || MISSING+=("$p"); done
 
@@ -155,7 +177,9 @@ step "Installing and setting as default" font || MISSING+=("JetBrainsMono-Nerd-F
 section "5/5  Services"
 enable() {
   if [[ -d /run/systemd/system ]]; then sudo systemctl enable "$1"
-  else sudo rc-update add "$1" default; fi
+  elif command -v dinitctl >/dev/null; then sudo dinitctl enable "$([[ $1 == bluetooth ]] && echo bluetoothd || echo "$1")"
+  elif command -v rc-update >/dev/null; then sudo rc-update add "$1" default
+  else return 1; fi
 }
 step "Bluetooth" enable bluetooth || MISSING+=("enable:bluetooth")
 step "NetworkManager" enable NetworkManager || MISSING+=("enable:NetworkManager")
