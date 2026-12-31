@@ -1,0 +1,15 @@
+copr.fedorainfracloud.org/ackerman/nexus
+copr.fedorainfracloud.org/alternateved/keyd
+copr.fedorainfracloud.org/chronoscrat/starship
+copr.fedorainfracloud.org/dejan/lazygit
+copr.fedorainfracloud.org/derisis13/ani-cli
+copr.fedorainfracloud.org/erikreider/swayosd
+copr.fedorainfracloud.org/errornointernet/quickshell
+copr.fedorainfracloud.org/kmf/Obsidian
+copr.fedorainfracloud.org/lihaohong/yazi
+copr.fedorainfracloud.org/lionheartp/Hyprland (disabled)
+copr.fedorainfracloud.org/metainfa/yazi
+copr.fedorainfracloud.org/nett00n/hyprland
+copr.fedorainfracloud.org/peterwu/rendezvous
+copr.fedorainfracloud.org/scottames/awww
+copr.fedorainfracloud.org/sneexy/zen-browser

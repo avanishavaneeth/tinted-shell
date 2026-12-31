@@ -1,0 +1,19 @@
+{
+  "bg": "#11131c",
+  "fg": "#e2e1ef",
+  "label": "#e2e1ef",
+  "label2": "#8f909c",
+  "onWallAccent": "#b9c3ff",
+  "fill2": "#0c0e17",
+  "fill3": "#1d1f29",
+  "hairline": "#8f909c",
+  "surface2": "#282934",
+  "notchColor": "#b9c3ff",
+  "danger": "#ffb4ab",
+  "warning": "#d6bcf4",
+  "dangerSoft": "#ffdad6",
+  "onDanger": "#690005",
+  "shadow": "#000000",
+  "highlight": "#e2e1ef",
+  "muted": "#8f909c"
+}

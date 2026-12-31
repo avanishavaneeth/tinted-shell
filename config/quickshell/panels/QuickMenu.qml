@@ -1,0 +1,382 @@
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+import QtQuick
+import "../core"
+import "../components"
+import "../bar"
+import "../panels"
+import "../focus"
+import "../widgets"
+import "../stage"
+import "../lock"
+
+// Quick menu: a round dial of shortcuts with a fan of actions for the highlighted one.
+// Look: black disc, rounded petals (the petal wheel), numbered 01-08 and labels around the rim,
+// with the actions wrapped around the outside. Outlined line icons.
+//   SUPER + middle click  ->  qs ipc call quickmenu toggle
+// Hover a ring item (or scroll / use arrow keys / press 1-9), click it or a fanned action to run it.
+// Everything it launches already exists: file search, app launcher, Wi-Fi panel, panels, settings, power.
+Scope {
+    id: root
+
+    PanelFlag { name: "quickmenu"; open: root.windowVisible }
+
+    property bool opened: false
+    property bool windowVisible: false
+    property int selected: -1           // -1 = nothing chosen, Fedora icon in the middle
+    property bool overActions: false    // pointer is on a side action
+    onSelectedChanged: if (opened && selected >= 0) idle.restart()
+    Timer {                             // 1 s without input clears the choice
+        id: idle
+        interval: 1000
+        onTriggered: if (root.opened && !root.overActions) root.selected = -1
+    }
+
+    function ipc(target, fn, arg) {
+        const c = ["qs", "ipc", "call", target, fn]
+        if (arg !== undefined) c.push(arg)
+        return c
+    }
+    readonly property string launcher: "bash ~/.config/hypr/Scripts/launcher.sh "
+
+    // each sub-action: { t: label, cmd: [argv] } or { t, fn: function }
+    readonly property var allItems: [
+        { label: "Files", icon: "folder", subs: [
+            { t: "Browse & recent files", cmd: ipc("focushub", "tab", "files") },
+            { t: "Quick notes",           cmd: ipc("focushub", "tab", "notes") },
+            { t: "Open Obsidian",         cmd: ["python3", FocusState.script, "note-open"] } ] },
+        { label: "Search", icon: "search", subs: [
+            { t: "Search files and web",  cmd: ipc("focushub", "tab", "files") },
+            { t: "Apps",                  cmd: ["bash", "-c", root.launcher + "drun"] },
+            { t: "Run a command",         cmd: ["bash", "-c", root.launcher + "run"] } ] },
+        { label: "Wi-Fi", icon: "wifi", subs: [
+            { t: "Wi-Fi",                 cmd: ipc("connectionpanel", "wifi") },
+            { t: "Bluetooth",             cmd: ipc("connectionpanel", "bluetooth") } ] },
+        { label: "Devices", icon: "devices", subs: [
+            { t: "KDE Connect",           cmd: ipc("kdeconnect", "open") },
+            { t: "Bluetooth devices",     cmd: ipc("connectionpanel", "bluetooth") } ] },
+        { label: "Focus", icon: "timer", subs: [
+            { t: "Pomodoro timer",        cmd: ipc("focushub", "tab", "timer") },
+            { t: "Start / pause",         cmd: ipc("focushub", "startstop") },
+            { t: "Study stats",           cmd: ipc("focushub", "tab", "stats") },
+            { t: "Pomodoro widget",       cmd: ipc("desktopwidgets", "add", "focus") },
+            { t: "Do Not Disturb",        fn: () => Preferences.setMode(Preferences.dnd ? "active" : "dnd") } ] },
+        { label: "Panels", icon: "panels", subs: [
+            { t: "Clock and weather",     cmd: ipc("clockdrawer", "toggle") },
+            { t: "Notifications",         cmd: ipc("notifications", "toggle") },
+            { t: "Clipboard",             cmd: ipc("clipboard", "toggle") },
+            { t: "Music",                 cmd: ipc("musicwidget", "toggle") } ] },
+        { label: "Capture", icon: "capture", subs: [
+            { t: "Screenshot a region",   cmd: ipc("screenshot", "region") },
+            { t: "Wallpapers",            cmd: ipc("wallpaper", "toggle") } ] },
+        { label: "Settings", icon: "settings", subs: [
+            { t: "Settings",              cmd: ipc("settings", "toggle") },
+            { t: "Weather",               cmd: ipc("settings", "page", "weather") },
+            { t: "Keybinds",              cmd: ipc("settings", "page", "keybinds") } ] },
+        { label: "Power", icon: "power", subs: [
+            { t: "Power menu",            cmd: ipc("powermenu", "toggle") },
+            { t: "Lock screen",           cmd: ipc("lock", "lock") } ] }
+    ]
+    readonly property var items: allItems
+    readonly property int count: items.length
+    onCountChanged: if (selected >= count) selected = 0
+
+    // Focus mode uses a slightly smaller dial.
+    readonly property bool lean: Preferences.focusMode
+    readonly property real discSize: lean ? 540 : 620
+
+    property real reveal: opened ? 1 : 0
+    Behavior on reveal {
+        NumberAnimation {
+            duration: Motion.glide ? (root.opened ? Motion.glideInMs : Motion.glideOutMs)
+                : root.opened ? Motion.sheetInMs : Motion.sheetOutMs
+            easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.glide ? Motion.glideCurve : root.opened || BarSettings.slide ? Motion.decel : Motion.accel
+        }
+    }
+
+    function open() { closeTimer.stop(); opened = false; idle.stop(); overActions = false; selected = -1; windowVisible = true; opened = true }
+    function close() { opened = false; closeTimer.restart() }
+    function toggle() { if (opened) close(); else open() }
+    function run(sub) {
+        close()
+        if (sub.fn) sub.fn()
+        else Quickshell.execDetached(sub.cmd)
+    }
+    function step(d) {
+        selected = selected < 0 ? (d > 0 ? 0 : count - 1) : (selected + d + count) % count
+        idle.restart()
+    }
+
+    Timer { id: closeTimer; interval: (Motion.glide ? Motion.glideOutMs : Motion.sheetOutMs) + 30; onTriggered: root.windowVisible = false }
+
+    IpcHandler {
+        target: "quickmenu"
+        function toggle(): void { root.toggle() }
+        function open(): void { root.open() }
+        function close(): void { root.close() }
+    }
+
+    PanelWindow {
+        screen: ShellState.focusedScreen
+        anchors { top: true; bottom: true; left: true; right: true }
+        visible: root.windowVisible
+        color: "transparent"
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "quickshell:quickmenu"
+        WlrLayershell.keyboardFocus: root.opened ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
+
+        Item {
+            id: stage
+            anchors.fill: parent
+            focus: root.opened
+            Keys.onEscapePressed: root.close()
+            HoverHandler {          // any mouse movement counts as doing something
+                onPointChanged: if (root.selected >= 0) idle.restart()
+            }
+            Keys.onPressed: event => {
+                if (root.selected >= 0) idle.restart()
+                if (event.key === Qt.Key_Right || event.key === Qt.Key_Down || event.key === Qt.Key_Tab) { root.step(1); event.accepted = true }
+                else if (event.key === Qt.Key_Left || event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) { root.step(-1); event.accepted = true }
+                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { if (root.selected >= 0) root.run(root.items[root.selected].subs[0]); event.accepted = true }
+                else if (event.key >= Qt.Key_1 && event.key < Qt.Key_1 + root.count) { root.selected = event.key - Qt.Key_1; event.accepted = true }
+            }
+
+            Rectangle {
+                anchors.fill: parent
+                color: "black"
+                opacity: Look.scrim * root.reveal
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: root.close()
+                    onWheel: wheel => root.step(wheel.angleDelta.y < 0 ? 1 : -1)
+                }
+            }
+
+            Item {
+                id: dial
+                readonly property real dr: root.discSize / 2
+                readonly property real stepDeg: 360 / root.count
+                width: root.discSize; height: width
+                x: parent.width / 2 - width / 2 - 150
+                y: parent.height / 2 - height / 2
+                // slides in from the right and fades at the same time
+                readonly property real shift: Motion.glide ? (1 - root.reveal) * Motion.glidePx
+                    : BarSettings.slide ? (1 - root.reveal) * 220 : 0
+                scale: Motion.glide || BarSettings.slide ? 1 : 0.94 + 0.06 * root.reveal
+                opacity: Motion.glide ? Motion.glideFade(root.reveal) : Math.min(1, root.reveal * 1.25)
+                transformOrigin: Item.Center
+                transform: Translate { x: dial.shift }
+
+                // the disc - stays stationary; only the side options hand off
+                Rectangle {
+                    anchors.fill: parent; radius: width / 2
+                    color: Glass.live ? Surface.fill(Look.cardSolid) : Look.cardSolid
+                    layer.enabled: Glass.active && !Preferences.solid
+                    layer.smooth: true
+                    layer.mipmap: true
+                    layer.textureSize: Qt.size(width * 2, height * 2)
+                    layer.effect: GlassEffect {}
+                }
+
+                // labels around the rim, turned to follow the circle and kept upright
+                Repeater {
+                    model: root.items
+                    delegate: Item {
+                        id: rim
+                        required property var modelData
+                        required property int index
+                        readonly property real a: -90 + (index + 0.5) * dial.stepDeg
+                        readonly property real rad: a * Math.PI / 180
+                        readonly property bool on: root.selected === index
+                        x: dial.dr + Math.cos(rad) * (dial.dr - 24)
+                        y: dial.dr + Math.sin(rad) * (dial.dr - 24)
+                        rotation: a + 90 + (Math.sin(rad) > 0.01 ? 180 : 0)
+                        Text {
+                            anchors.centerIn: parent
+                            text: Look.micro(rim.modelData.label)
+                            color: rim.on ? Look.ink : Look.inkFaint
+                            font.family: Look.font; font.pixelSize: 11; font.letterSpacing: Look.microSpacing
+                            font.weight: rim.on ? Font.DemiBold : Font.Normal
+                            Behavior on color { ColorAnimation { duration: Motion.panel(240) } }
+                        }
+                    }
+                }
+
+                // the petal wheel
+                RadialMenu {
+                    id: wheel
+                    anchors.centerIn: parent
+                    size: root.discSize - 96
+                    model: root.items.map(i => ({ id: i.label, label: i.label, iconName: i.icon }))
+                    numbered: true
+                    showLabels: false
+                    centerIcon: root.selected >= 0 ? root.items[root.selected].icon : "logo-" + Distro.logo
+                    reveal: Math.min(1, root.reveal * 1.25)
+                    onHovered: i => root.selected = i
+                    onActivated: i => root.run(root.items[i].subs[0])
+                }
+                Binding { target: wheel; property: "selected"; value: root.selected }
+            }
+
+            // actions for the highlighted item, wrapped around the rim.
+            // On selection change: current set moves down + fades out,
+            // next set comes from above + fades in (vertical handoff).
+            Item {
+                id: fan
+                readonly property real gap: 4
+                readonly property real inner: dial.dr + gap
+                readonly property real spread: 56 / (inner + 24) * 180 / Math.PI
+                x: dial.x + dial.dr
+                y: dial.y + dial.dr
+                transform: Translate { x: dial.shift }
+
+                // which menu's actions are currently shown (lags selected during handoff)
+                property int displaySelected: -1
+                // -1 = above (incoming), 0 = settled, 1 = below (outgoing)
+                property real handoff: 0
+
+                SequentialAnimation {
+                    id: handoffAnim
+                    // current set drops down and fades
+                    NumberAnimation {
+                        target: fan; property: "handoff"; to: 1
+                        duration: Motion.panel(140)
+                        easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.accel
+                    }
+                    // swap content, park the new set above
+                    ScriptAction {
+                        script: {
+                            fan.displaySelected = root.selected
+                            fan.handoff = -1
+                        }
+                    }
+                    // new set settles in from above
+                    NumberAnimation {
+                        target: fan; property: "handoff"; to: 0
+                        duration: Motion.panel(220)
+                        easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel
+                    }
+                }
+
+                Connections {
+                    target: root
+                    function onSelectedChanged() {
+                        // first open / still closed: snap, no handoff
+                        if (!root.opened || root.reveal < 0.9 || Preferences.reducedMotion) {
+                            fan.displaySelected = root.selected
+                            fan.handoff = 0
+                            return
+                        }
+                        if (fan.displaySelected === root.selected) return
+                        handoffAnim.restart()
+                    }
+                }
+                Component.onCompleted: fan.displaySelected = root.selected
+
+                Repeater {
+                    model: 5
+                    delegate: Item {
+                        id: slot
+                        required property int index
+                        readonly property var sub: (root.items[fan.displaySelected]?.subs[index]) || null
+                        readonly property int n: root.items[fan.displaySelected]?.subs.length ?? 0
+                        // staggered entrance on open/close
+                        readonly property real p: root.opened
+                            ? Math.max(0, Math.min(1, root.reveal * 1.5 - 0.15 - index * 0.07))
+                            : root.reveal
+                        property string label: ""
+                        function refresh() { label = sub ? sub.t : "" }
+                        onSubChanged: refresh()
+                        Component.onCompleted: refresh()
+
+                        rotation: (Math.min(index, Math.max(0, n - 1)) - (n - 1) / 2) * fan.spread
+                        opacity: (sub ? 1 : 0) * p * (1 - Math.abs(fan.handoff))
+                        visible: opacity > 0.01
+                        Behavior on rotation {
+                            NumberAnimation {
+                                duration: Motion.panel(280)
+                                easing.type: Easing.BezierSpline
+                                easing.bezierCurve: Motion.decel
+                            }
+                        }
+
+                        Rectangle {
+                            property real nudge: ma.containsMouse && !ma.pressed ? 8 : 0
+                            Behavior on nudge {
+                                NumberAnimation {
+                                    duration: Motion.ms(180)
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 2.5
+                                }
+                            }
+                            scale: ma.pressed ? 0.93 : 1
+                            Behavior on scale {
+                                NumberAnimation {
+                                    duration: Motion.ms(ma.pressed ? 60 : 220)
+                                    easing.type: Easing.OutBack
+                                    easing.overshoot: 3
+                                }
+                            }
+                            x: fan.inner + (1 - slot.p) * -24 + (Preferences.reducedMotion ? 0 : nudge)
+                            // vertical handoff: handoff -1 → above, 0 → settled, 1 → below
+                            y: -height / 2 + fan.handoff * 36
+                            width: 250; height: 48
+                            radius: ma.pressed ? 16 : 24
+                            color: ma.containsMouse ? Look.pillOn : Look.card
+                            Behavior on color { ColorAnimation { duration: Motion.panel(140) } }
+                            Behavior on radius { NumberAnimation { duration: Motion.panel(100) } }
+                            Rectangle {
+                                anchors.fill: parent; radius: parent.radius; color: Look.card
+                                visible: Glass.active && !Preferences.solid && !ma.containsMouse
+                                layer.enabled: visible
+                                layer.smooth: true
+                                layer.mipmap: true
+                                layer.textureSize: Qt.size(width * 2, height * 2)
+                                layer.effect: GlassEffect {}
+                            }
+                            Text {
+                                anchors.left: parent.left; anchors.leftMargin: 22
+                                anchors.right: parent.right; anchors.rightMargin: 44; elide: Text.ElideRight
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: slot.label
+                                color: ma.containsMouse ? Look.pillOnInk : Look.ink
+                                font.family: Appearance.font; font.pixelSize: 14
+                            }
+                            Text {
+                                anchors.right: parent.right; anchors.rightMargin: 18
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "󰅂"
+                                color: ma.containsMouse ? Look.pillOnInk : Look.inkFaint
+                                font.pixelSize: 14
+                            }
+                            MouseArea {
+                                id: ma
+                                anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
+                                anchors.leftMargin: -parent.nudge
+                                enabled: !!slot.sub && Math.abs(fan.handoff) < 0.15
+                                onEntered: wheel.tickSound()
+                                onContainsMouseChanged: {
+                                    root.overActions = containsMouse
+                                    if (!containsMouse) idle.restart()
+                                }
+                                onPressed: wheel.sound("press")
+                                onClicked: root.run(slot.sub)
+                            }
+                        }
+                    }
+                }
+            }
+
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.bottom: parent.bottom; anchors.bottomMargin: 36
+                opacity: root.reveal
+                text: Look.micro("Hover or scroll to choose  -  click to run  -  1-" + root.count + " jump  -  Esc closes")
+                color: Look.inkFaint
+                font.family: Appearance.font; font.pixelSize: 11; font.letterSpacing: Look.microSpacing
+            }
+        }
+    }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+
+query="${*:-}"
+
+if [[ -z "$query" ]]; then
+  echo -en "\0prompt\x1f󰍉 \n"
+  echo -en "\0message\x1fType a query and press Enter\n"
+  exit 0
+fi
+
+encoded_query=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1]))' "$query")
+
+url="https://duckduckgo.com/?q=${encoded_query}&t=ffab&ia=web"
+
+xdg-open "$url" >/dev/null 2>&1 &
+
+exit 0

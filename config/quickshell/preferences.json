@@ -1,0 +1,20 @@
+{
+  "barWiggle": true,
+  "borders": false,
+  "clock24h": false,
+  "holidayCharm": "snowflake",
+  "holidayMascot": true,
+  "holidayPile": true,
+  "holidaySnow": "sometimes",
+  "holidayTouch": true,
+  "holidaysEnabled": true,
+  "notifyDnd": false,
+  "panelOpacity": 77,
+  "reducedMotion": false,
+  "version": 1,
+  "weatherEnabled": true,
+  "weatherLat": 0,
+  "weatherLon": 0,
+  "weatherProvider": "open-meteo",
+  "weatherUnit": "c"
+}

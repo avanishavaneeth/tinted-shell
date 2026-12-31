@@ -1,0 +1,13 @@
+{
+  "vault": "",
+  "notesFolder": "Tinted",
+  "documents": [
+    "/home/mello/Documents"
+  ],
+  "dailyGoalMinutes": 120,
+  "entertainmentAllowanceMinutes": 60,
+  "catchUpRatio": 0.0,
+  "maxTargetMinutes": 360,
+  "studyLabels": [],
+  "browserVisitCapMinutes": 10
+}

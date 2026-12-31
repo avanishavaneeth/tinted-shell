@@ -1,0 +1,20 @@
+singleton HolidayState HolidayState.qml
+singleton Appearance Appearance.qml
+singleton BarSettings BarSettings.qml
+singleton Colors Colors.qml
+singleton Distro Distro.qml
+singleton FocusState FocusState.qml
+singleton Surface Surface.qml
+singleton I18n I18n.qml
+singleton Look Look.qml
+singleton M3 M3.qml
+singleton Glass Glass.qml
+singleton Motion Motion.qml
+singleton NothingStyle NothingStyle.qml
+singleton PanelSwitcher PanelSwitcher.qml
+singleton Preferences Preferences.qml
+singleton RiceSettings RiceSettings.qml
+singleton ShellState ShellState.qml
+singleton Theme Theme.qml
+PanelFlag PanelFlag.qml
+singleton CaffeineState CaffeineState.qml
