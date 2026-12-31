@@ -32,7 +32,7 @@ flowchart LR
 
 > **Status:** not yet tested on a fresh install. Try it in a VM first.
 
-For Fedora, Arch and Debian-based distros. Debian may lack some packages; the script lists what it could not install.
+For Fedora, Arch, Gentoo and Debian-based distros. Debian may lack some packages; the script lists what it could not install.
 
 ```bash
 git clone https://github.com/avanishavaneeth/tinted-shell.git

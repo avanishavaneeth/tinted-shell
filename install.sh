@@ -6,53 +6,166 @@ QS_COMMIT=9b0f339b19057f4731bf3b48293307d7ef241671
 [[ $EUID -ne 0 ]] || { echo "Do not run as root"; exit 1; }
 . /etc/os-release
 MISSING=()
+PREP=true
+LOG="$HOME/tinted-install.log"; : >"$LOG"
+
+B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'
+# Spinning logo: frames.txt holds 24 frames of 16 lines each
+can_spin() { [[ -t 1 && -f $REPO/frames.txt ]] && (( $(tput lines 2>/dev/null || echo 0) >= 20 )); }
+frame() { local l; for l in "${FRAMES[@]:$(($1 % 24 * 16)):16}"; do printf '\e[K%s%s%s\n' "$C" "$l" "$N"; done; }
+# like step, but with the logo turning while the command runs
+step_logo() {
+  local label=$1 i=0 pid
+  can_spin || { step "$@"; return; }
+  shift
+  "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
+  printf '\e[?25l'
+  while kill -0 "$pid" 2>/dev/null; do
+    frame $((i++)); printf '\e[K   %s\r\e[16A' "$label"; sleep 0.12
+  done
+  printf '\e[J\e[?25h'
+  if wait "$pid"; then printf '   %s✓%s %s\n' "$G" "$N" "$label"
+  else printf '   %s✗%s %s\n' "$R" "$N" "$label"; return 1; fi
+}
+banner() {
+  clear 2>/dev/null || true
+  printf '\n'
+  if can_spin; then
+    mapfile -t FRAMES <"$REPO/frames.txt"
+    local i; for ((i=0; i<24; i++)); do frame "$i"; sleep 0.07; printf '\e[16A'; done
+  fi
+  printf '%s' "$C"
+  if [[ -f $REPO/art.txt ]]; then cat "$REPO/art.txt"; else
+    printf '   ▀█▀ █ █▄ █ ▀█▀ █▀▀ █▀▄\n    █  █ █ ▀█  █  ██▄ █▄▀\n'
+  fi
+  printf '%s\n   %s%s · log: %s%s\n' "$N" "$D" "${PRETTY_NAME:-$ID}" "$LOG" "$N"
+}
+section() { printf '\n %s%s%s\n' "$B" "$1" "$N"; }
+# step "label" command... : animated spinner, output goes to the log
+step() {
+  local label=$1 f='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 pid; shift
+  "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
+  while [[ -t 1 ]] && kill -0 "$pid" 2>/dev/null; do
+    printf '\r   %s%s%s %s' "$C" "${f:i++%10:1}" "$N" "$label"; sleep 0.1
+  done
+  if wait "$pid"; then printf '\r\e[K   %s✓%s %s\n' "$G" "$N" "$label"
+  else printf '\r\e[K   %s✗%s %s\n' "$R" "$N" "$label"; return 1; fi
+}
+die() { printf '\n %sStopped.%s Last lines of the log:\n' "$R" "$N"; tail -n 15 "$LOG"; exit 1; }
+confirm() { local a; read -rp "   $1 [y/N] " a; [[ $a == [yY]* ]]; }
+fedora_prep() {
+  sudo dnf install -y dnf-plugins-core && for c in nett00n/hyprland erikreider/swayosd scottames/awww; do
+    sudo dnf copr enable -y "$c" || return 1; done
+}
 
 RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
 case " $ID ${ID_LIKE:-} " in
   *" fedora "*)
-    sudo dnf install -y dnf-plugins-core
-    for c in nett00n/hyprland erikreider/swayosd scottames/awww; do sudo dnf copr enable -y "$c"; done
+    PREP=fedora_prep
     add() { sudo dnf install -y "$@"; }
     BUILD="cmake ninja-build gcc-c++ git pkgconf-pkg-config qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel qt6-qtwayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel mesa-libgbm-devel vulkan-headers jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel qt6-qtwebengine qt6-qtsvg"
-    RUN="$RUN swayosd kvantum qt5ct qt6ct" ;;
+    RUN="$RUN swayosd kvantum qt5ct qt6ct"
+    EXTRA="NetworkManager bluez pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils wl-clipboard tesseract tesseract-langpack-eng libnotify kde-connect nautilus yazi ffmpeg-free ImageMagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pillow python3-numpy rsms-inter-fonts firefox" ;;
   *" arch "*)
     add() { sudo pacman -S --needed --noconfirm "$@"; }
-    sudo pacman -Syu --noconfirm
+    PREP="sudo pacman -Syu --noconfirm"
     BUILD="base-devel cmake ninja git qt6-base qt6-declarative qt6-wayland qt6-svg qt6-shadertools qt6-webengine spirv-tools cli11 wayland wayland-protocols libdrm mesa vulkan-headers jemalloc libpipewire pam polkit glib2 libxcb"
-    RUN="$RUN swayosd kvantum qt5ct qt6ct" ;;
+    RUN="$RUN swayosd kvantum qt5ct qt6ct"
+    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font power-profiles-daemon firefox" ;;
   *" debian "*)
-    sudo apt-get update
+    PREP="sudo apt-get update"
     add() { sudo apt-get install -y "$@"; }
     BUILD="build-essential cmake ninja-build git pkg-config qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev spirv-tools libcli11-dev libwayland-dev wayland-protocols libdrm-dev libgbm-dev libvulkan-dev libjemalloc-dev libpipewire-0.3-dev libpam0g-dev libpolkit-agent-1-dev libglib2.0-dev libxcb1-dev qml6-module-qtwebengine qt6-svg-plugins"
-    RUN="$RUN sway-osd qt-style-kvantum qt5ct qt6ct" ;;
+    RUN="$RUN sway-osd qt-style-kvantum qt5ct qt6ct"
+    EXTRA="network-manager bluez pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils wl-clipboard tesseract-ocr libnotify-bin kdeconnect nautilus ffmpeg imagemagick jq curl xdg-utils zenity upower lm-sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pil python3-numpy fonts-inter power-profiles-daemon firefox-esr qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qt-labs-folderlistmodel" ;;
+  *" gentoo "*)
+    PREP=gentoo_prep
+    add() { sudo emerge --noreplace --ask=n "$@"; }
+    BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
+    RUN="gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
+    EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
   *) echo "Unsupported distro: $ID"; exit 1 ;;
 esac
 
-add $BUILD
-for p in $RUN; do add "$p" || MISSING+=("$p"); done
-
-# Quickshell with the WebEngine argv fix
+banner
+case " $ID ${ID_LIKE:-} " in
+  *" debian "*) printf '\n %sDebian notice:%s some packages will not be supported.\n Please make sure the packages are installed properly.\n\n' "$Y" "$N" ;;
+  *" gentoo "*) printf '\n %sGentoo:%s everything compiles from source, so this takes a long time.\n This will set USE flags, enable the GURU overlay and allow its testing packages.\n\n' "$Y" "$N" ;;
+esac
+confirm "Install Tinted?" || exit 0
+sudo -v
+( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) & KEEP=$!
 WORK=$(mktemp -d)
-git clone https://github.com/quickshell-mirror/quickshell.git "$WORK/qs"
-git -C "$WORK/qs" checkout -q "$QS_COMMIT"
-git -C "$WORK/qs" apply "$REPO/patches/webengine-argv.patch"
-cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DDISTRIBUTOR="Tinted installer"
-cmake --build "$WORK/build"
-cmake --install "$WORK/build"
-rm -rf "$WORK"
+trap 'printf "\e[?25h"; kill $KEEP 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
-# Copy configs, backing up what is already there
+gentoo_prep() {
+  local arch; arch=$(portageq envvar ARCH) || return 1
+  for f in package.use package.accept_keywords; do
+    [[ -e /etc/portage/$f && ! -d /etc/portage/$f ]] && { sudo mv "/etc/portage/$f" "/etc/portage/$f.old" && sudo mkdir "/etc/portage/$f" && sudo mv "/etc/portage/$f.old" "/etc/portage/$f/00-old" || return 1; }
+    sudo mkdir -p "/etc/portage/$f" || return 1
+  done
+  printf '%s\n' 'dev-qt/qtbase dbus gui widgets opengl wayland' 'dev-qt/qtdeclarative opengl' 'dev-qt/qtwebengine qml' 'media-video/pipewire sound-server' |
+    sudo tee /etc/portage/package.use/tinted >/dev/null &&
+  echo "*/*::guru ~$arch" | sudo tee /etc/portage/package.accept_keywords/tinted >/dev/null &&
+  sudo emerge --noreplace --ask=n app-eselect/eselect-repository dev-vcs/git &&
+  { portageq get_repo_path / guru >/dev/null 2>&1 || sudo eselect repository enable guru; } &&
+  sudo emaint sync -r guru &&
+  sudo emerge --update --newuse --ask=n dev-qt/qtbase
+}
+
+section "1/5  Packages"
+step "Preparing repositories" $PREP || die
+step "Build tools" add $BUILD || die
+for p in $RUN $EXTRA; do step "$p" add "$p" || MISSING+=("$p"); done
+
+section "2/5  Quickshell"
+step "Downloading source" git clone https://github.com/quickshell-mirror/quickshell.git "$WORK/qs" || die
+step "Applying WebEngine fix" git -C "$WORK/qs" checkout -q "$QS_COMMIT" || die
+step "Patching" git -C "$WORK/qs" apply "$REPO/patches/webengine-argv.patch" || die
+step "Configuring" cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DDISTRIBUTOR="Tinted installer" || die
+step_logo "Compiling (be patient)" cmake --build "$WORK/build" || die
+step "Installing qs" cmake --install "$WORK/build" || die
+
+section "3/5  Configs"
 BACKUP="$HOME/.config-backup-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$HOME/.config/cava" "$BACKUP"
-for src in "$REPO"/config/*; do
-  name=${src##*/}
-  dst="$HOME/.config/$name"
-  [[ -e $dst ]] && cp -a "$dst" "$BACKUP/"
-  mkdir -p "$dst"
-  cp -a "$src/." "$dst/"
+copy_one() {
+  local src=$1 dst="$HOME/.config/${1##*/}"
+  if [[ -e $dst ]]; then cp -a "$dst" "$BACKUP/" || return 1; fi
+  mkdir -p "$dst" && cp -a "$src/." "$dst/" || return 1
   grep -rlIF /home/mello "$dst" | xargs -r -d '\n' sed -i "s|/home/mello|$HOME|g" || true
-done
+}
+for src in "$REPO"/config/*; do step "${src##*/}" copy_one "$src" || die; done
 
-echo "Installed. Backup: $BACKUP"
-((${#MISSING[@]} == 0)) || echo "Install these yourself: ${MISSING[*]}"
+section "4/5  JetBrains Mono"
+font() {
+  local dir="$HOME/.local/share/fonts/JetBrainsMono"
+  mkdir -p "$dir" "$HOME/.config/fontconfig/conf.d" "$HOME/.config/kitty" &&
+  curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz -o "$WORK/font.tar.xz" &&
+  tar -xf "$WORK/font.tar.xz" -C "$dir" || return 1
+  printf '%s\n' '<?xml version="1.0"?>' '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' '<fontconfig><alias binding="strong"><family>monospace</family><prefer><family>JetBrainsMono Nerd Font</family></prefer></alias></fontconfig>' >"$HOME/.config/fontconfig/conf.d/50-tinted-mono.conf"
+  touch "$HOME/.config/kitty/kitty.conf"
+  sed -i '/^font_family/d' "$HOME/.config/kitty/kitty.conf"
+  printf '\nfont_family JetBrainsMono Nerd Font\n' >>"$HOME/.config/kitty/kitty.conf"
+  fc-cache -f
+}
+step "Installing and setting as default" font || MISSING+=("JetBrainsMono-Nerd-Font")
+
+section "5/5  Services"
+enable() {
+  if [[ -d /run/systemd/system ]]; then sudo systemctl enable "$1"
+  else sudo rc-update add "$1" default; fi
+}
+step "Bluetooth" enable bluetooth || MISSING+=("enable:bluetooth")
+step "NetworkManager" enable NetworkManager || MISSING+=("enable:NetworkManager")
+
+section "Check"
+export PATH="$HOME/.local/bin:$PATH"
+for c in Hyprland qs matugen kitty rofi awww cava wl-copy grim slurp; do
+  if command -v "$c" >/dev/null; then printf '   %s✓%s %s\n' "$G" "$N" "$c"
+  else printf '   %s✗%s %s\n' "$R" "$N" "$c"; MISSING+=("$c"); fi
+done
+printf '\n %sDone.%s Backup: %s\n' "$B" "$N" "$BACKUP"
+if ((${#MISSING[@]})); then printf ' %sFix these yourself:%s %s\n' "$Y" "$N" "${MISSING[*]}"; fi
+printf ' Reboot, then log into Hyprland.\n\n'
