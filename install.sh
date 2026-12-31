@@ -59,6 +59,34 @@ fedora_prep() {
 }
 
 RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
+# Distro jokes. All in good fun. Derivatives get their parent's joke.
+roast() {
+  case $1 in
+    arch) echo "Arch Linux: mid. Gentoo: peak." ;;
+    gentoo) echo "Peak. See you when it finishes compiling." ;;
+    fedora) echo "Linus uses it." ;;
+    rhel) echo "Red Hat? Paying for Linux, are we?" ;;
+    opensuse*|suse) echo "Did you choose it because of its name?" ;;
+    kali) echo "Dr. Robot, is that you?" ;;
+    debian) echo "How was your hip replacement?" ;;
+    *) return 1 ;;
+  esac
+}
+joke() {
+  local j p
+  if ! j=$(roast "$ID"); then
+    j="Excuse me, who are you?"
+    for p in ${ID_LIKE:-}; do
+      if j=$(roast "$p"); then
+        [[ $p == debian ]] && j="How's your hip replacement?"
+        j="Oh, you're a son of ${p^}. $j"; break
+      fi
+      j="Excuse me, who are you?"
+    done
+  fi
+  printf '\n   %s%s%s\n   %s(Just jokes. Every distro is welcome to be teased.)%s\n' "$Y" "$j" "$N" "$D" "$N"
+}
+
 case " $ID ${ID_LIKE:-} " in
   *" opensuse-tumbleweed "*)
     PREP="sudo zypper --non-interactive refresh"
@@ -98,10 +126,11 @@ case " $ID ${ID_LIKE:-} " in
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
     RUN="gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
     EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
-  *) echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
+  *) joke; echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
 
 banner
+joke
 case " $ID ${ID_LIKE:-} " in
   *" debian "*) printf '\n %sDebian, Ubuntu and Kali notice:%s some packages will not be supported.\n Please make sure the packages are installed properly.\n\n' "$Y" "$N" ;;
   *" gentoo "*) printf '\n %sGentoo:%s everything compiles from source, so this takes a long time.\n This will set USE flags, enable the GURU overlay and allow its testing packages.\n\n' "$Y" "$N" ;;
