@@ -17,18 +17,31 @@
 
 </div>
 
-<!-- Remove this comment's first and last line once the screenshots exist.
 ## Screenshots
 
-![Desktop](assets/screenshots/01-desktop.png)
+### Desktop
+
+![Tinted desktop](assets/screenshots/desktop.png)
+
+### Shell and tools
 
 | Quick menu | Launcher |
 |---|---|
-| ![](assets/screenshots/02-quick-menu.png) | ![](assets/screenshots/03-launcher.png) |
-| ![](assets/screenshots/04-settings.png) | ![](assets/screenshots/05-notifications.png) |
-| ![](assets/screenshots/06-focus.png) | ![](assets/screenshots/07-power.png) |
-| ![](assets/screenshots/08-themes.png) | ![](assets/screenshots/09-lock.png) |
--->
+| ![Quick menu](assets/screenshots/quick_menu.png) | ![Launcher](assets/screenshots/launcher.png) |
+
+| Lock screen | Notifications |
+|---|---|
+| ![Lock screen](assets/screenshots/lock.png) | ![Notifications](assets/screenshots/notification.png) |
+
+| Notification preview | Focus |
+|---|---|
+| ![Notification preview](assets/screenshots/notification_1.png) | ![Focus mode](assets/screenshots/focus.png) |
+
+| Power menu | Theme |
+|---|---|
+| ![Power menu](assets/screenshots/power.png) | ![Theme settings](assets/screenshots/theme.png) |
+
+
 
 ## How it works
 
