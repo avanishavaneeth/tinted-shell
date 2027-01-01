@@ -17,6 +17,19 @@
 
 </div>
 
+<!-- Remove this comment's first and last line once the screenshots exist.
+## Screenshots
+
+![Desktop](assets/screenshots/01-desktop.png)
+
+| Quick menu | Launcher |
+|---|---|
+| ![](assets/screenshots/02-quick-menu.png) | ![](assets/screenshots/03-launcher.png) |
+| ![](assets/screenshots/04-settings.png) | ![](assets/screenshots/05-notifications.png) |
+| ![](assets/screenshots/06-focus.png) | ![](assets/screenshots/07-power.png) |
+| ![](assets/screenshots/08-themes.png) | ![](assets/screenshots/09-lock.png) |
+-->
+
 ## How it works
 
 ```mermaid

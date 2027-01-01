@@ -380,19 +380,20 @@ copy_one() {
 for src in "$REPO"/config/*; do step "${src##*/}" copy_one "$src" || die; done
 ok "Old configs saved in $BACKUP"
 
-section "4/5  Font and extras"
-font() {
-  local dir="$HOME/.local/share/fonts/JetBrainsMono"
-  mkdir -p "$dir" "$HOME/.config/fontconfig/conf.d" "$HOME/.config/kitty" &&
-  curl -fL --retry 3 https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz -o "$WORK/font.tar.xz" &&
-  tar -xf "$WORK/font.tar.xz" -C "$dir" || return 1
-  printf '%s\n' '<?xml version="1.0"?>' '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' '<fontconfig><alias binding="strong"><family>monospace</family><prefer><family>JetBrainsMono Nerd Font</family></prefer></alias></fontconfig>' >"$HOME/.config/fontconfig/conf.d/50-tinted-mono.conf"
-  touch "$HOME/.config/kitty/kitty.conf"
-  sed -i '/^font_family/d' "$HOME/.config/kitty/kitty.conf"
-  printf '\nfont_family JetBrainsMono Nerd Font\n' >>"$HOME/.config/kitty/kitty.conf"
-  fc-cache -f
+# Your own scripts: repo/local/bin -> ~/.local/bin (nothing else in ~/.local is copied)
+local_bin() {
+  local f dst
+  mkdir -p "$HOME/.local/bin" "$BACKUP/local-bin" || return 1
+  for f in "$REPO"/local/bin/*; do
+    [[ -f $f ]] || continue
+    dst="$HOME/.local/bin/${f##*/}"
+    if [[ -e $dst ]]; then cp -a "$dst" "$BACKUP/local-bin/" || return 1; fi
+    install -m 755 "$f" "$dst" || return 1
+  done
 }
-step "JetBrains Mono font" font || MISSING+=("JetBrainsMono-Nerd-Font")
+if [[ -d $REPO/local/bin ]]; then step "Local scripts" local_bin || die; fi
+
+section "4/5  Extras"
 
 # Optional: gtk-livecss recolors open GTK 3/4 apps when gtk.css changes.
 # It is third-party code that gets loaded into your programs, so it is off by

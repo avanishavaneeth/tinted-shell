@@ -67,21 +67,94 @@ Scope {
         search()
     }
 
+    // things the shell itself can do: [name, icon, extra words, command]
+    function ipc(target, fn, arg) { return ["qs", "ipc", "call", target, fn].concat(arg ? [arg] : []) }
+    readonly property var actions: [
+        ["Wallpaper picker", "ui/image", "background theme colours", ipc("wallpaper", "toggle")],
+        ["Quick notes", "ui/file", "note write obsidian", ipc("focushub", "tab", "notes")],
+        ["Obsidian", "ui/file", "notes vault today", ["python3", Quickshell.shellDir + "/scripts/focusctl.py", "note-open"]],
+        ["Pomodoro timer", "timer", "focus menu clock work", ipc("focushub", "tab", "timer")],
+        ["Work stats", "timer", "focus amount history", ipc("focushub", "tab", "stats")],
+        ["File browser", "ui/file", "documents recent pdf", ipc("focushub", "tab", "files")],
+        ["Screenshot", "capture", "region capture snip", ipc("screenshot", "region")],
+        ["OBS Studio", "capture", "record screen stream video", ["sh", "-c", "command -v obs >/dev/null && exec obs || exec flatpak run com.obsproject.Studio"]],
+        ["Notifications", "ui/window", "messages alerts", ipc("notifications", "toggle")],
+        ["Clipboard history", "ui/clipboard", "copy paste", ipc("clipboard", "toggle")],
+        ["Settings", "settings", "preferences options", ipc("settings", "toggle")],
+        ["Appearance", "settings", "glass colours theme", ipc("settings", "page", "appearance")],
+        ["Keybinds", "settings", "shortcuts keys", ipc("settings", "page", "keybinds")],
+        ["Wi-Fi", "wifi", "network internet", ipc("connectionpanel", "wifi")],
+        ["Bluetooth", "devices", "headphones pair", ipc("connectionpanel", "bluetooth")],
+        ["Lock screen", "power", "lock", ipc("lock", "lock")],
+        ["Power menu", "power", "shutdown restart sleep logout", ipc("powermenu", "toggle")]
+    ]
+
+    // one typo: a letter wrong, missing, extra or swapped
+    function near(a, b) {
+        if (Math.abs(a.length - b.length) > 1) return false
+        let i = 0
+        while (i < a.length && a[i] === b[i]) i++
+        return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i)
+            || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2))
+    }
+    // "vscode" = V(isual) S(tudio) CODE: the query is made of word beginnings, in order
+    function abbreviates(q, words, from) {
+        if (q === "") return true
+        for (let i = from; i < words.length; i++) {
+            let k = 0
+            while (k < q.length && k < words[i].length && q[k] === words[i][k]) k++
+            for (; k > 0; k--) if (abbreviates(q.slice(k), words, i + 1)) return true
+        }
+        return false
+    }
+    // lower is better, -1 is no match. Several words may come in any order.
+    function fuzzy(query, name, extra) {
+        const plain = t => t.toLowerCase().replace(/[-_.]+/g, "")     // "wi-fi" = "wifi"
+        const s = plain(query).trim(), n = plain(name)
+        const whole = word(s, n, extra)
+        const parts = s.split(/\s+/)
+        if (parts.length < 2 || (whole >= 0 && whole < 3)) return whole
+        const scores = parts.map(p => word(p, n, extra))
+        return scores.some(x => x < 0) ? whole : Math.max(2, ...scores)
+    }
+    function word(s, n, extra) {
+        if (s === "") return 1
+        if (n.startsWith(s)) return 0
+        const words = n.split(/\s+/)
+        if (words.some(w => w.startsWith(s))) return 1
+        if (n.indexOf(s) >= 0) return 2
+        const joined = s.replace(/\s+/g, "")
+        if (joined.length >= 3 && (n.replace(/\s+/g, "").startsWith(joined) || abbreviates(joined, words, 0))) return 2
+        // letters in order ("wlpr", "ffx"), starting with the first letter of a word, without big gaps
+        if (s.length >= 2 && words.some(w => w[0] === s[0])) {
+            let at = n.indexOf(s[0]), first = at
+            for (let k = 1; k < s.length && at >= 0; k++) at = n.indexOf(s[k], at + 1)
+            if (at >= 0 && at - first < s.length * 2 + 2) return 3
+        }
+        if (s.length >= 4 && words.some(w => near(s, w) || near(s, w.slice(0, s.length)))) return 4
+        return s.length >= 3 && extra.toLowerCase().indexOf(s) >= 0 ? 5 : -1
+    }
+
     function apps(q, favourites) {
         const s = q.trim().toLowerCase()
         const out = []
+        if (s !== "") for (const a of actions) {
+            const score = fuzzy(s, a[0], a[2])
+            if (score >= 0) out.push({ name: a[0], desc: "Shell", kind: "exec", arg: a[3], icon: a[1], fav: false, score: score })
+        }
         const list = DesktopEntries.applications.values
         for (let i = 0; i < list.length; i++) {
             const a = list[i]
             if (a.noDisplay) continue
-            const n = a.name.toLowerCase()
-            const extra = ((a.genericName || "") + " " + (a.comment || "") + " " + (a.keywords ? a.keywords.join(" ") : "")).toLowerCase()
-            const score = s === "" ? 1 : n.startsWith(s) ? 0 : n.indexOf(s) >= 0 ? 1 : extra.indexOf(s) >= 0 ? 2 : -1
+            const extra = (a.genericName || "") + " " + (a.comment || "") + " " + (a.keywords ? a.keywords.join(" ") : "")
+            const score = fuzzy(s, a.name, extra)
             if (score < 0) continue
             out.push({ name: a.name, desc: a.comment || a.genericName || "", kind: "app", arg: a.id, entry: a,
                        fav: favourites.indexOf(a.id) >= 0, score: score })
         }
-        return out.sort((a, b) => (b.fav - a.fav) || a.score - b.score || a.name.localeCompare(b.name))
+        // best match first; favourites break ties
+        return out.sort((a, b) => s === "" ? (b.fav - a.fav) || a.name.localeCompare(b.name)
+            : a.score - b.score || (b.fav - a.fav) || a.name.localeCompare(b.name))
     }
 
     function pick(m) {
@@ -132,7 +205,7 @@ Scope {
         if (r.kind === "install") Quickshell.execDetached(["bash", term_, "install", r.arg])
         else if (r.kind === "run" && inTerminal) Quickshell.execDetached(["bash", term_, "run", r.arg])
         else if (r.kind === "app") r.entry.execute()
-        else if (r.kind === "open") Quickshell.execDetached(["xdg-open", r.arg])
+        else if (r.kind === "open") Quickshell.execDetached(["bash", Quickshell.shellDir + "/scripts/open-file.sh", r.arg])
         else if (r.kind === "run") Quickshell.execDetached(["sh", "-c", r.arg])
         else if (r.kind === "copy") Quickshell.execDetached(["wl-copy", "--", r.arg])
         else if (r.kind === "clip") Quickshell.execDetached(["python3", Quickshell.shellDir + "/scripts/clip-helper.py", "copy", r.arg])
@@ -297,7 +370,7 @@ Scope {
                     source: row.modelData.entry && row.modelData.entry.icon ? Quickshell.iconPath(row.modelData.entry.icon, true) : ""
                 }
                 LineIcon { visible: appIcon.source == ""; x: 12; anchors.verticalCenter: parent.verticalCenter
-                           name: "ui/" + ({ run: "terminal", web: "search", install: "package", open: "file" }[row.modelData.kind] || root.mode.icon)
+                           name: row.modelData.icon || "ui/" + ({ run: "terminal", web: "search", install: "package", open: "file" }[row.modelData.kind] || root.mode.icon)
                            size: 18; color: M3.surfaceText }
                 Text {
                     id: title

@@ -47,9 +47,10 @@ Scope {
             { t: "Quick notes",           cmd: ipc("focushub", "tab", "notes") },
             { t: "Open Obsidian",         cmd: ["python3", FocusState.script, "note-open"] } ] },
         { label: "Search", icon: "search", subs: [
-            { t: "Search files and web",  cmd: ipc("focushub", "tab", "files") },
-            { t: "Apps",                  cmd: ["bash", "-c", root.launcher + "drun"] },
-            { t: "Run a command",         cmd: ["bash", "-c", root.launcher + "run"] } ] },
+            { t: "Launcher",              cmd: ipc("launcher", "open") },
+            { t: "Search files",          cmd: ipc("focushub", "tab", "files") },
+            { t: "Search the web",        cmd: ipc("launcher", "web") },
+            { t: "Run a command",         cmd: ipc("launcher", "run") } ] },
         { label: "Wi-Fi", icon: "wifi", subs: [
             { t: "Wi-Fi",                 cmd: ipc("connectionpanel", "wifi") },
             { t: "Bluetooth",             cmd: ipc("connectionpanel", "bluetooth") } ] },
@@ -66,13 +67,20 @@ Scope {
             { t: "Clock and weather",     cmd: ipc("clockdrawer", "toggle") },
             { t: "Notifications",         cmd: ipc("notifications", "toggle") },
             { t: "Clipboard",             cmd: ipc("clipboard", "toggle") },
-            { t: "Music",                 cmd: ipc("musicwidget", "toggle") } ] },
+            { t: "Music",                 cmd: ipc("musicwidget", "toggle") },
+            { t: "Wallpapers",            cmd: ipc("wallpaper", "toggle") } ] },
         { label: "Capture", icon: "capture", subs: [
             { t: "Screenshot a region",   cmd: ipc("screenshot", "region") },
-            { t: "Wallpapers",            cmd: ipc("wallpaper", "toggle") } ] },
+            { t: "Screenshot the screen", cmd: ipc("screenshot", "fullscreen") },
+            { t: "OBS Studio",            cmd: ["sh", "-c", "command -v obs >/dev/null && exec obs || exec flatpak run com.obsproject.Studio"] },
+            { t: "Voice recording",       cmd: ipc("recorder", "toggle") } ] },
         { label: "Settings", icon: "settings", subs: [
-            { t: "Settings",              cmd: ipc("settings", "toggle") },
+            { t: "All settings",          cmd: ipc("settings", "toggle") },
+            { t: "Appearance",            cmd: ipc("settings", "page", "appearance") },
+            { t: "Bar",                   cmd: ipc("settings", "page", "bar") },
             { t: "Weather",               cmd: ipc("settings", "page", "weather") },
+            { t: "Display",               cmd: ipc("settings", "page", "display") },
+            { t: "Controls",              cmd: ipc("settings", "page", "controls") },
             { t: "Keybinds",              cmd: ipc("settings", "page", "keybinds") } ] },
         { label: "Power", icon: "power", subs: [
             { t: "Power menu",            cmd: ipc("powermenu", "toggle") },
@@ -276,7 +284,7 @@ Scope {
                 Component.onCompleted: fan.displaySelected = root.selected
 
                 Repeater {
-                    model: 5
+                    model: 7
                     delegate: Item {
                         id: slot
                         required property int index

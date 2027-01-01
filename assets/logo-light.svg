@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 150 150">
+  <style>
+    g { transform-origin: 75px 75px; animation: turn 24s linear infinite }
+    g path { animation: breathe 3.2s ease-in-out infinite }
+    g path:nth-child(2n) { animation-delay: -1.6s }
+    .half { transform-origin: 75px 75px; animation: flip 8s cubic-bezier(.7,0,.2,1) infinite }
+    @keyframes turn { to { transform: rotate(360deg) } }
+    @keyframes breathe { 50% { opacity: .35 } }
+    @keyframes flip { 0%,35% { transform: rotate(0) } 50%,85% { transform: rotate(180deg) } 100% { transform: rotate(360deg) } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important } }
+  </style>
   <g fill="none" stroke="#1f2328" stroke-width="9" stroke-linecap="round">
     <path d="M 75 9 A 66 66 0 0 1 91.3 11.0"/>
     <path d="M 121.7 28.3 A 66 66 0 0 1 138.0 58.7"/>
@@ -11,5 +21,5 @@
     <path d="M 28.3 28.3 A 66 66 0 0 1 58.7 12"/>
   </g>
   <circle cx="75" cy="75" r="34" fill="none" stroke="#1f2328" stroke-width="3"/>
-  <path d="M75 41 A34 34 0 0 0 75 109 Z" fill="#1f2328"/>
+  <path class="half" d="M75 41 A34 34 0 0 0 75 109 Z" fill="#1f2328"/>
 </svg>

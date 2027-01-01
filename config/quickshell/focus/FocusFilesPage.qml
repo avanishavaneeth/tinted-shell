@@ -51,7 +51,8 @@ Item {
     }
     function openItem(it) {
         if (it.dir && q === "") { view = "browse"; folder = it.path; load() }
-        else FocusState.run(["open", it.path], d => { if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open" })
+        else FocusState.run(["open", it.path], d => { if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open"
+            else Quickshell.execDetached(["qs", "ipc", "call", "focushub", "close"]) })   // don't cover the opened file
     }
     onActiveChanged: if (active) { load(); Qt.callLater(() => field.forceActiveFocus()) }
     onViewChanged: if (active && q === "") load()

@@ -126,7 +126,7 @@ def open_path(target: str) -> dict[str, Any]:
     if os.environ.get("TINTED_NO_OPEN"):
         return {"ok": True, "opened": target, "dryRun": True}
     try:
-        subprocess.Popen(["xdg-open", target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        subprocess.Popen(["bash", str(Path(__file__).with_name("open-file.sh")), target], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                          start_new_session=True)
     except OSError as exc:
         return {"ok": False, "error": "xdg-open failed: {}".format(exc)}

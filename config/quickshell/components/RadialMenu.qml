@@ -48,9 +48,9 @@ Item {
     property bool tactile: !Preferences.reducedMotion
     property bool sounds: true              // set to false to silence every dial
     property real soundVolume: 0.5          // 0..1
-    // Short click through PipeWire. Silent while Do Not Disturb or muted notifications are on.
+    // Short click through PipeWire. Silent only in Do Not Disturb mode.
     function sound(name) {
-        if (!w.sounds || Preferences.dnd || Preferences.notifyDnd) return
+        if (!w.sounds || Preferences.dnd) return
         Quickshell.execDetached(["pw-play", "--volume", String(w.soundVolume),
                                  Quickshell.shellDir + "/assets/sounds/" + name + ".wav"])
     }

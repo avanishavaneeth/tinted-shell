@@ -74,7 +74,21 @@ ShellRoot {
                 color: root.bg
                 opacity: root.leave
 
-                Image {             // the logo picked in Settings
+                Rectangle {         // a ring that ripples out from behind the logo
+                    property real p: 0
+                    anchors.centerIn: parent
+                    visible: win.main
+                    width: Math.round((144 + 150 * p) * win.unit); height: width; radius: width / 2
+                    color: "transparent"
+                    border { width: Math.max(1, 3 * win.unit * (1 - p)); color: root.accent }
+                    opacity: p > 0 ? (1 - p) * root.mark : 0
+                    SequentialAnimation on p {
+                        PauseAnimation { duration: 550 }
+                        NumberAnimation { from: 0; to: 1; duration: 900; easing.type: Easing.OutCubic }
+                    }
+                }
+
+                Image {             // the logo picked in Settings: spins in, then settles
                     anchors.centerIn: parent
                     visible: win.main
                     width: Math.round(144 * win.unit); height: width
@@ -82,7 +96,10 @@ ShellRoot {
                     sourceSize: Qt.size(width * 2, height * 2)
                     fillMode: Image.PreserveAspectFit
                     opacity: root.mark
-                    scale: 0.94 + 0.06 * root.mark
+                    scale: 0.55 + 0.45 * pop
+                    property real pop: 0
+                    NumberAnimation on pop { from: 0; to: 1; duration: 1100; easing.type: Easing.OutBack; easing.overshoot: 2.2 }
+                    NumberAnimation on rotation { from: -180; to: 0; duration: 1200; easing.type: Easing.OutCubic }
                 }
 
                 Column {            // greeting, after the logo
