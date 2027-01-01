@@ -1,8 +1,9 @@
-::: {align="center"}
-`<picture>`{=html}
-`<source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">`{=html}
-`<img src="assets/logo-light.svg" alt="Tinted logo" width="160">`{=html}
-`</picture>`{=html}
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+  <img src="assets/logo-light.svg" alt="Tinted logo" width="160">
+</picture>
 
 # Tinted
 
@@ -15,7 +16,8 @@ desktop with a colour scheme. And a scheme for everything else.
 
 [Install](#install) · [How it works](#how-it-works) · [Keys](#keys) ·
 [Docs](#docs)
-:::
+
+</div>
 
 ## Screenshots
 
@@ -27,37 +29,21 @@ A quick look around. Yes, the desktop cleans up nicely for photos.
 
 ### Shell and tools
 
-  -----------------------------------------------------------------------------------------
-  Quick menu                                 Launcher
-  ------------------------------------------ ----------------------------------------------
-  ![Quick                                    ![Launcher](assets/screenshots/launcher.png)
-  menu](assets/screenshots/quick_menu.png)   
+| Quick menu                                       | Launcher                                     |
+|--------------------------------------------------|----------------------------------------------|
+| ![Quick menu](assets/screenshots/quick_menu.png) | ![Launcher](assets/screenshots/launcher.png) |
 
-  -----------------------------------------------------------------------------------------
+| Lock screen                                 | Notifications                                         |
+|---------------------------------------------|-------------------------------------------------------|
+| ![Lock screen](assets/screenshots/lock.png) | ![Notifications](assets/screenshots/notification.png) |
 
-  ----------------------------------------------------------------------------------------------
-  Lock screen                            Notifications
-  -------------------------------------- -------------------------------------------------------
-  ![Lock                                 ![Notifications](assets/screenshots/notification.png)
-  screen](assets/screenshots/lock.png)   
+| Notification preview                                           | Focus                                       |
+|----------------------------------------------------------------|---------------------------------------------|
+| ![Notification preview](assets/screenshots/notification_1.png) | ![Focus mode](assets/screenshots/focus.png) |
 
-  ----------------------------------------------------------------------------------------------
-
-  ---------------------------------------------------------------------------------------
-  Notification preview                              Focus
-  ------------------------------------------------- -------------------------------------
-  ![Notification                                    ![Focus
-  preview](assets/screenshots/notification_1.png)   mode](assets/screenshots/focus.png)
-
-  ---------------------------------------------------------------------------------------
-
-  -------------------------------------------------------------------------------
-  Power menu                            Theme
-  ------------------------------------- -----------------------------------------
-  ![Power                               ![Theme
-  menu](assets/screenshots/power.png)   settings](assets/screenshots/theme.png)
-
-  -------------------------------------------------------------------------------
+| Power menu                                  | Theme                                           |
+|---------------------------------------------|-------------------------------------------------|
+| ![Power menu](assets/screenshots/power.png) | ![Theme settings](assets/screenshots/theme.png) |
 
 ## How it works
 
@@ -114,7 +100,7 @@ A compact browser in the launcher, powered by Qt WebEngine. Small
 window, wide web.
 
 1.  Press `Super + Space`.
-2.  Type `?` and your search, e.g. `? hyprland wiki`.
+2.  Type `?` and your search, e.g. `? hyprland wiki`.
 3.  Press `Enter`.
 
 Requires the patched Quickshell in `patches/`. No patch, no browsing
@@ -122,41 +108,34 @@ party.
 
 ## Keys
 
-  Shortcut            Action
-  ------------------- ----------------------------------
-  `Super + Space`     Launcher
-  `Super + T` / `F`   Terminal / browser
-  `Super + Q`         Clock drawer
-  `Super + W`         Wallpaper picker
-  `Super + D`         Notifications
-  `Super + Z`         Settings
-  `Super + V`         Edit desktop widgets
-  `Super + G`         Default / Do Not Disturb / Focus
-  `Super + B`         Focus hub
-  `Super + X`         Region screenshot
-  `Super + C`         Clipboard
-  `Super + Y`         KDE Connect
-  `Super + Alt + S`   Voice note
-  `Super + I`         Lock
-  `Super + P`         Power menu
+| Shortcut          | Action                           |
+|-------------------|----------------------------------|
+| `Super + Space`   | Launcher                         |
+| `Super + T` / `F` | Terminal / browser               |
+| `Super + Q`       | Clock drawer                     |
+| `Super + W`       | Wallpaper picker                 |
+| `Super + D`       | Notifications                    |
+| `Super + Z`       | Settings                         |
+| `Super + V`       | Edit desktop widgets             |
+| `Super + G`       | Default / Do Not Disturb / Focus |
+| `Super + B`       | Focus hub                        |
+| `Super + X`       | Region screenshot                |
+| `Super + C`       | Clipboard                        |
+| `Super + Y`       | KDE Connect                      |
+| `Super + Alt + S` | Voice note                       |
+| `Super + I`       | Lock                             |
+| `Super + P`       | Power menu                       |
 
-Full list: [Keybindings](docs/KEYBINDINGS.md) --- key info, literally.
+Full list: [Keybindings](docs/KEYBINDINGS.md) — key info, literally.
 
 ## Docs
 
-  -----------------------------------------------------------------------------
-  Guide                                     What's inside
-  ----------------------------------------- -----------------------------------
-  [Keybindings](docs/KEYBINDINGS.md)        Every shortcut
-
-  [Design system](docs/DESIGN-SYSTEM.md)    Colours, shapes and motion
-
-  [Modes and                                Do Not Disturb, Focus and more
-  design](docs/MODES-AND-DESIGN.md)         
-
-  [Shell                                    How the Quickshell code is
-  internals](config/quickshell/README.md)   organised --- no shell game
-  -----------------------------------------------------------------------------
+| Guide                                          | What's inside                                        |
+|------------------------------------------------|------------------------------------------------------|
+| [Keybindings](docs/KEYBINDINGS.md)             | Every shortcut                                       |
+| [Design system](docs/DESIGN-SYSTEM.md)         | Colours, shapes and motion                           |
+| [Modes and design](docs/MODES-AND-DESIGN.md)   | Do Not Disturb, Focus and more                       |
+| [Shell internals](config/quickshell/README.md) | How the Quickshell code is organised — no shell game |
 
 ## Layout
 
@@ -191,4 +170,4 @@ Tinted is licensed under [GPL-3.0](LICENSE).
 ------------------------------------------------------------------------
 
 Still a work in progress. Bugs may occasionally be features in disguise.
-If you fix one, let me know --- two heads debug better than one.
+If you fix one, let me know — two heads debug better than one.
