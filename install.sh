@@ -13,15 +13,28 @@ B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'
 # Spinning logo: frames.txt holds 24 frames of 16 lines each
 can_spin() { [[ -t 1 && -f $REPO/frames.txt ]] && (( $(tput lines 2>/dev/null || echo 0) >= 20 )); }
 frame() { local l; for l in "${FRAMES[@]:$(($1 % 24 * 16)):16}"; do printf '\e[K%s%s%s\n' "$C" "$l" "$N"; done; }
+# Loading bar. Ninja writes [done/total] to the log while compiling;
+# this reads the newest one written since the current step started.
+progress() {
+  local now done_n total pct full bar empty
+  now=$(tail -c +"$1" "$LOG" | grep -ao '^\[[0-9]*/[0-9]*\]' | tail -n 1 | tr -d '[]') || return 0
+  [[ -n $now ]] || return 0
+  done_n=${now%/*} total=${now#*/}
+  (( total > 0 )) || return 0
+  pct=$((done_n * 100 / total)) full=$((done_n * 20 / total))
+  printf -v bar '%*s' "$full" ''; printf -v empty '%*s' $((20 - full)) ''
+  printf ' [%s%s] %d%% (%s)' "${bar// /#}" "${empty// /-}" "$pct" "$now"
+}
 # like step, but with the logo turning while the command runs
 step_logo() {
   local label=$1 i=0 pid
   can_spin || { step "$@"; return; }
   shift
+  local start=$(( $(wc -c <"$LOG") + 1 ))
   "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
   printf '\e[?25l'
   while kill -0 "$pid" 2>/dev/null; do
-    frame $((i++)); printf '\e[K   %s\r\e[16A' "$label"; sleep 0.12
+    frame $((i++)); printf '\e[K   %s%s\r\e[16A' "$label" "$(progress "$start")"; sleep 0.12
   done
   printf '\e[J\e[?25h'
   if wait "$pid"; then printf '   %s✓%s %s\n' "$G" "$N" "$label"
@@ -44,9 +57,10 @@ section() { printf '\n %s%s%s\n' "$B" "$1" "$N"; }
 # step "label" command... : animated spinner, output goes to the log
 step() {
   local label=$1 f='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 pid; shift
+  local start=$(( $(wc -c <"$LOG") + 1 ))
   "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
   while [[ -t 1 ]] && kill -0 "$pid" 2>/dev/null; do
-    printf '\r   %s%s%s %s' "$C" "${f:i++%10:1}" "$N" "$label"; sleep 0.1
+    printf '\r\e[K   %s%s%s %s%s' "$C" "${f:i++%10:1}" "$N" "$label" "$(progress "$start")"; sleep 0.1
   done
   if wait "$pid"; then printf '\r\e[K   %s✓%s %s\n' "$G" "$N" "$label"
   else printf '\r\e[K   %s✗%s %s\n' "$R" "$N" "$label"; return 1; fi
@@ -172,7 +186,11 @@ if command -v apt-cache >/dev/null; then
 fi
 [[ $ID == ubuntu ]] && EXTRA=${EXTRA/firefox-esr/firefox}
 step "Build tools" add $BUILD || die
-for p in $RUN $EXTRA; do step "$p" add "$p" || MISSING+=("$p"); done
+PKGS=($RUN $EXTRA) n=0
+for p in "${PKGS[@]}"; do
+  n=$((n + 1))
+  step "($n/${#PKGS[@]}) $p" add "$p" || MISSING+=("$p")
+done
 
 section "2/5  Quickshell"
 step "Downloading source" git clone https://github.com/quickshell-mirror/quickshell.git "$WORK/qs" || die
