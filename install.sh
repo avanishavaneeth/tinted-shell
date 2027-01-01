@@ -72,7 +72,7 @@ fedora_prep() {
     sudo dnf copr enable -y "$c" || return 1; done
 }
 
-RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
+RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
 # Distro jokes. All in good fun. Derivatives get their parent's joke.
 roast() {
   case $1 in
@@ -106,7 +106,7 @@ case " $ID ${ID_LIKE:-} " in
     PREP="sudo zypper --non-interactive refresh"
     add() { sudo zypper --non-interactive install "$@"; }
     BUILD="cmake ninja gcc-c++ git pkgconf-pkg-config qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel qt6-shadertools-devel qt6-wayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel libgbm-devel vulkan-devel jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel"
-    RUN="hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
+    RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
     EXTRA="NetworkManager bluez pipewire wireplumber wl-clipboard tesseract-ocr libnotify-tools nautilus ffmpeg ImageMagick jq curl xdg-utils zenity upower qt6-webengine-imports qt6-declarative-imports" ;;
   *" fedora "*)
     PREP=fedora_prep
@@ -138,7 +138,7 @@ case " $ID ${ID_LIKE:-} " in
     PREP=gentoo_prep
     add() { sudo emerge --noreplace --ask=n "$@"; }
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
-    RUN="gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
+    RUN="app-shells/fish gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
     EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
   *) joke; echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
@@ -186,6 +186,12 @@ if command -v apt-cache >/dev/null; then
 fi
 [[ $ID == ubuntu ]] && EXTRA=${EXTRA/firefox-esr/firefox}
 step "Build tools" add $BUILD || die
+# Extras used by config/fish
+if [[ $ID == gentoo || " ${ID_LIKE:-} " == *" gentoo "* ]]; then
+  EXTRA="$EXTRA app-misc/fastfetch app-shells/starship sys-apps/lsd"
+else
+  EXTRA="$EXTRA fastfetch starship lsd"
+fi
 PKGS=($RUN $EXTRA) n=0
 for p in "${PKGS[@]}"; do
   n=$((n + 1))
@@ -235,6 +241,31 @@ font() {
 }
 step "Installing and setting as default" font || MISSING+=("JetBrainsMono-Nerd-Font")
 
+# Optional: gtk-livecss recolors open GTK 3/4 apps when gtk.css changes.
+# It is third-party code that gets loaded into your programs, so it is off by
+# default, pinned to one commit, and only set for your Hyprland session.
+LIVECSS_COMMIT=62e1360a508267be73a9138fc32a11d0d9afb117
+livecss() {
+  local lib="$HOME/.local/lib/libgtk_livecss.so" dir="$HOME/.config/hypr" conf line
+  git clone https://github.com/0x64a1-R3/gtk-livecss.git "$WORK/livecss" &&
+  git -C "$WORK/livecss" checkout -q "$LIVECSS_COMMIT" &&
+  cmake -S "$WORK/livecss" -B "$WORK/livecss-build" -GNinja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCMAKE_INSTALL_LIBDIR=lib &&
+  cmake --build "$WORK/livecss-build" &&
+  cmake --install "$WORK/livecss-build" || return 1
+  if [[ -f $dir/hyprland.lua ]]; then
+    conf="$dir/hyprland.lua" line="hl.env(\"LD_PRELOAD\", \"$lib\")"
+  elif [[ -f $dir/hyprland.conf ]]; then
+    conf="$dir/hyprland.conf" line="env = LD_PRELOAD,$lib"
+  else
+    echo "No Hyprland config found"; return 1
+  fi
+  grep -qF libgtk_livecss "$conf" || printf '\n%s\n' "$line" >>"$conf"
+}
+if confirm "Add live GTK colors (gtk-livecss, third-party, optional)?"; then
+  step "gtk-livecss" livecss || MISSING+=("gtk-livecss")
+fi
+
 section "5/5  Services"
 enable() {
   if [[ -d /run/systemd/system ]]; then sudo systemctl enable "$1"
@@ -245,9 +276,17 @@ enable() {
 step "Bluetooth" enable bluetooth || MISSING+=("enable:bluetooth")
 step "NetworkManager" enable NetworkManager || MISSING+=("enable:NetworkManager")
 
+# Make fish the default shell (its settings come from config/fish)
+fish_default() {
+  local sh; sh=$(command -v fish) || return 1
+  grep -qxF "$sh" /etc/shells || echo "$sh" | sudo tee -a /etc/shells >/dev/null || return 1
+  sudo chsh -s "$sh" "$(id -un)"
+}
+step "Fish as default shell" fish_default || MISSING+=("fish-default-shell")
+
 section "Check"
 export PATH="$HOME/.local/bin:$PATH"
-for c in Hyprland qs matugen kitty rofi awww cava wl-copy grim slurp; do
+for c in Hyprland fish qs matugen kitty rofi awww cava wl-copy grim slurp; do
   if command -v "$c" >/dev/null; then printf '   %s✓%s %s\n' "$G" "$N" "$c"
   else printf '   %s✗%s %s\n' "$R" "$N" "$c"; MISSING+=("$c"); fi
 done
