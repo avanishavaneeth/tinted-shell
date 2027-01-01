@@ -46,7 +46,7 @@ COMPONENTS = [
     ("wallpaper", "Wallpaper picker", "Super+W picker with the matugen colour options", False),
     ("clockdrawer", "Clock drawer", "Top drawer: clock, calendar, quick tiles", False),
     ("connectionpanel", "Wi-Fi and Bluetooth panel", "Network and device panel", False),
-    ("focushub", "Focus hub", "Super+B: Pomodoro timer, Obsidian notes, file search and study stats", False),
+    ("focushub", "Focus hub", "Super+B: Pomodoro timer, Obsidian notes, file search and work stats", False),
     ("quickmenu", "Quick menu", "Super+Escape: radial shortcuts for files, search, Wi-Fi, panels, settings and power", False),
     ("musicwidget", "Music widget", "Now-playing panel with lyrics and visualiser", False),
     ("powermenu", "Power menu", "Lock, sleep, restart, shut down", False),

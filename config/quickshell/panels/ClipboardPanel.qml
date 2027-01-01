@@ -228,10 +228,9 @@ Scope {
             width: bodySlot.width
             height: bodySlot.height
             radius: Theme.r(28)
-            color: BarSettings.slide ? "transparent" : Surface.fill(Colors.bg)
-            border.width: BarSettings.slide ? 0 : Preferences.bw(Surface.borderWidth)
-            border.color: Surface.border
-            clip: true
+            color: "transparent"
+            FloatSurface { fill: Colors.bg }
+            clip: BarSettings.slide
 
             Text {
                 anchors { bottom: parent.bottom; bottomMargin: 16; horizontalCenter: parent.horizontalCenter }

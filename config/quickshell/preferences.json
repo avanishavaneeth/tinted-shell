@@ -13,8 +13,8 @@
   "reducedMotion": false,
   "version": 1,
   "weatherEnabled": true,
-  "weatherLat": 0,
-  "weatherLon": 0,
+  "weatherLat": 9.93,
+  "weatherLon": 76.27,
   "weatherProvider": "open-meteo",
   "weatherUnit": "c"
 }

@@ -94,7 +94,7 @@ Item {
         Item {   // study per day (last 7 days) with entertainment time as a thin marker
             id: week
             width: parent.width; height: parent.height
-            Text { id: wh; width: parent.width; elide: Text.ElideRight; text: Look.micro("Study, last 7 days"); color: Look.inkFaint
+            Text { id: wh; width: parent.width; elide: Text.ElideRight; text: Look.micro("Work stats, last 7 days"); color: Look.inkFaint
                 font.family: Appearance.font; font.pixelSize: Look.microSize; font.letterSpacing: Look.microSpacing }
             Row {
                 id: bars

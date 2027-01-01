@@ -267,19 +267,34 @@ Scope {
             if (root.lastAlert) root.openApp(root.lastAlert)
             Preferences.endAlert()
         }
-        function onAlertCutOff() {
-            if (!root.lastAlert || root.opened) return
+        function onAlertExpand() {
+            if (!root.lastAlert || root.opened) { Preferences.endAlert(); return }
+            Preferences.endAlert()
             root.detailKey = root.popupKey(root.lastAlert)
             root.showPopup(root.lastAlert)
         }
     }
+    // Where did it come from? The app's own "open" action first, then a file it names, then its window.
     function openApp(n) {
-        focusApp(n)
-        if (hasDefault(n)) invokeDefault(n)
+        if (hasDefault(n)) { focusApp(n); invokeDefault(n); return }
+        const file = fileIn(n)
+        if (file === "") { focusApp(n); return }
+        // documents and media open directly; anything else (scripts, launchers) only shows its folder
+        const safe = /\.(png|jpe?g|gif|webp|svg|mp4|mkv|webm|mp3|wav|ogg|flac|pdf|txt|md|zip|docx?|xlsx?|pptx?)$/i.test(file)
+        Quickshell.execDetached(["xdg-open", safe ? file : file.slice(0, file.lastIndexOf("/") + 1)])
+    }
+    function fileIn(n) {
+        const text = [n.body, n.summary, n.image].join("\n").replace(/<[^>]*>/g, " ")
+        const m = text.match(/(?:file:\/\/|(?:^|\s))(\/(?:home|tmp|run\/media|mnt)\/[^\n"'<>]*?\.[A-Za-z0-9]{1,5})(?=$|\s|["'.,)])/m)
+        if (!m) return ""
+        try { return decodeURIComponent(m[1]) } catch (e) { return m[1] }
     }
     function focusApp(n) {
         const app = String(n.desktopEntry || n.appName || "").replace(/[^A-Za-z0-9._ -]/g, "")
-        if (app !== "") Quickshell.execDetached(["hyprctl", "dispatch", "focuswindow", "class:(?i).*" + app + ".*"])
+        // Lua configs and classic configs name this dispatcher differently: try both
+        if (app !== "") Quickshell.execDetached(["sh", "-c",
+            '[ "$(hyprctl dispatch "hl.dsp.focus({ window = \\"class:(?i).*$1.*\\" })")" = ok ] || hyprctl dispatch focuswindow "class:(?i).*$1.*"',
+            "sh", app])
     }
 
     // ── the daemon ──
@@ -343,6 +358,8 @@ Scope {
     // ── one notification card (used by the popups and by the panel) ──
     component NotifCard: G2Rect {
         glass: true
+        glassFill: M3.onGlass ? BarSettings.panelAlpha : 0.95
+        glassFrost: M3.onGlass ? 5 : 11
         id: card
 
         property var svc: null                // the NotificationCenter (inline components cannot see `root`)
@@ -367,7 +384,7 @@ Scope {
         radius: Theme.r(popup ? 26 : 22)
         color: {
             var base = popup ? Colors.bg : (hh.hovered ? Colors.surface2 : Colors.fill3)
-            return Theme.alpha(base, BarSettings.panelAlpha)
+            return M3.onGlass ? Theme.alpha(Theme.cBg, BarSettings.panelAlpha) : Theme.alpha(base, Math.max(BarSettings.panelAlpha, 0.78))
         }
         border.width: critical ? 1.5 : Preferences.bw(popup ? 1 : 0)
         border.color: critical ? Theme.cDanger : Theme.alpha(Colors.hairline, 0.3)
@@ -397,7 +414,8 @@ Scope {
 
         // One continuous motion: the card slides in from the right edge while easing up to full size,
         // fast at first and then a long soft landing. Nothing bounces.
-        readonly property bool slides: popup && BarSettings.slide
+        readonly property bool fromBar: popup && BarSettings.compact
+        readonly property bool slides: popup && BarSettings.slide && !fromBar
         opacity: slides ? Math.min(1, t * 1.25) * (1 - out) : popup ? Math.min(1, t * 3) * (1 - out) : 1
         transform: [
             Scale {
@@ -406,7 +424,10 @@ Scope {
                 xScale: card.slides ? 1 : 0.90 + 0.10 * card.t + 0.03 * card.bump - 0.04 * card.out - 0.03 * card.press
                 yScale: card.slides ? 1 : 0.90 + 0.10 * card.t + 0.03 * card.bump - 0.04 * card.out - 0.03 * card.press
             },
-            Translate { x: card.slides ? (card.width + 60) * (1 - card.t + card.out) : card.popup ? 90 * (1 - card.t) + 70 * card.out : 0 }
+            Translate {
+                x: card.fromBar ? 0 : card.slides ? (card.width + 60) * (1 - card.t + card.out) : card.popup ? 90 * (1 - card.t) + 70 * card.out : 0
+                y: card.fromBar ? (BarSettings.activePosition === "bottom" ? 30 : -30) * (1 - card.t + card.out) : 0
+            }
         ]
 
         onShownChanged: {
@@ -454,12 +475,12 @@ Scope {
                 if (!card.notif) return
                 // popup: icon -> app, double click elsewhere -> drawer. In the drawer: go to the app.
                 if (card.popup) {
-                    if (point.position.x <= 66 && point.position.y <= 66) { card.svc.openApp(card.notif); card.closeRequested() }
-                    else if (tap.tapCount === 2) { card.svc.opened = true; card.svc.clearPopups() }
+                    if (tap.tapCount === 2 || (point.position.x <= 66 && point.position.y <= 66)) {
+                        card.svc.openApp(card.notif); card.closeRequested()
+                    }
                     return
                 }
-                card.svc.focusApp(card.notif)
-                if (card.hasDefault) card.svc.invokeDefault(card.notif)
+                card.svc.openApp(card.notif)
                 card.svc.opened = false
             }
         }
@@ -531,9 +552,10 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         width: parent.width - 96
                         text: (card.notif ? card.notif.appName : "").toUpperCase()
-                        color: Colors.label2
+                        color: M3.primary
                         font.pixelSize: 11
-                        font.letterSpacing: 1.5
+                        font.bold: true
+                        font.letterSpacing: 1.2
                         elide: Text.ElideRight
                     }
                     StyledText {
@@ -541,7 +563,7 @@ Scope {
                         anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
                         text: card.svc.rel(card.nid, card.svc.now)
-                        color: Colors.label2
+                        color: M3.inkSoft
                         font.pixelSize: 11
                         opacity: hh.hovered ? 0 : 1
                         Behavior on opacity { NumberAnimation { duration: Motion.panel(160); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel } }
@@ -582,7 +604,7 @@ Scope {
                             anchors.centerIn: parent
                             text: "󰅖"
                             font.pixelSize: 11
-                            color: xArea.containsMouse ? Colors.bg : Colors.fg
+                            color: xArea.containsMouse ? Colors.bg : M3.ink
                         }
                         MouseArea {
                             id: xArea
@@ -600,6 +622,7 @@ Scope {
                 StyledText {
                     width: parent.width
                     text: card.notif ? card.notif.summary : ""
+                    color: M3.ink
                     font.pixelSize: 14
                     font.bold: true
                     wrapMode: Text.Wrap
@@ -611,8 +634,8 @@ Scope {
                     visible: text !== ""
                     text: card.notif ? card.notif.body : ""
                     textFormat: Text.StyledText
-                    font.pixelSize: 12
-                    opacity: 0.8
+                    color: M3.ink
+                    font.pixelSize: 13
                     wrapMode: Text.Wrap
                     maximumLineCount: card.detail ? 16 : card.popup ? 3 : 4
                     elide: Text.ElideRight
@@ -630,8 +653,8 @@ Scope {
                             width: tc.width
                             text: modelData ? (modelData.summary + (modelData.body ? ": " + modelData.body : "")) : ""
                             textFormat: Text.StyledText
-                            font.pixelSize: 11
-                            opacity: 0.5
+                            color: M3.inkSoft
+                            font.pixelSize: 12
                             maximumLineCount: 1
                             elide: Text.ElideRight
                         }
@@ -640,7 +663,7 @@ Scope {
                         visible: card.stackCount - 1 > card.earlier.length
                         text: "+" + (card.stackCount - 1 - card.earlier.length) + " earlier"
                         font.pixelSize: 11
-                        color: Colors.label2
+                        color: M3.inkSoft
                     }
                 }
 
@@ -667,7 +690,7 @@ Scope {
                                 text: btn.modelData.text
                                 font.pixelSize: 12
                                 font.bold: true
-                                color: btnArea.containsMouse ? Colors.bg : Colors.fg
+                                color: btnArea.containsMouse ? Colors.bg : M3.ink
                             }
                             MouseArea {
                                 id: btnArea
@@ -690,8 +713,7 @@ Scope {
     PanelWindow {
         id: popupWin
         screen: ShellState.focusedScreen
-        anchors { top: true; bottom: true; right: true }
-        implicitWidth: root.popupWidth + root.popupMargin * 2
+        anchors { top: true; bottom: true; left: true; right: true }   // input is limited by the mask
         visible: true                     // always mapped: creating the window per notification was the delay
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
@@ -702,12 +724,10 @@ Scope {
 
         ListView {
             id: popupList
-            anchors {
-                right: parent.right
-                rightMargin: root.popupMargin
-                bottom: parent.bottom
-                bottomMargin: root.popupBottomInset
-            }
+            readonly property bool atBar: BarSettings.compact
+            x: atBar ? (parent.width - width) / 2 : parent.width - width - root.popupMargin
+            y: atBar && BarSettings.activePosition !== "bottom" ? 52
+                : parent.height - height - (atBar ? 52 : root.popupBottomInset)
             width: root.popupWidth
             height: Math.min(contentHeight, parent.height - root.popupBottomInset * 2)
             verticalLayoutDirection: ListView.BottomToTop
@@ -814,8 +834,9 @@ Scope {
                 width: bodySlot.width
                 height: bodySlot.height
                 radius: Theme.r(28)
-                color: BarSettings.slide ? "transparent" : Surface.fill(Colors.bg)
-                clip: true
+                color: "transparent"
+                FloatSurface { fill: Colors.bg }
+                clip: BarSettings.slide
 
                 Item {
                     id: keys

@@ -1,8 +1,10 @@
+BootSound BootSound.qml
 DotDigits DotDigits.qml
 FocusButton FocusButton.qml
 G2Border G2Border.qml
 G2ClipRect G2ClipRect.qml
 G2Rect G2Rect.qml
+FloatSurface FloatSurface.qml
 LineIcon LineIcon.qml
 M3Button M3Button.qml
 M3Card M3Card.qml

@@ -93,9 +93,8 @@ Item {
         implicitWidth: row.implicitWidth + 28
         implicitHeight: Math.round(36 * root.scaleFactor)
         radius: Theme.circle(height)
-        color: BarSettings.slide ? "transparent" : root.bg
-        border.width: BarSettings.slide ? 0 : Preferences.bw(Surface.borderWidth)
-        border.color: Surface.border
+        color: "transparent"
+        FloatSurface { fill: root.bg }
 
         RowLayout {
             id: row

@@ -19,6 +19,7 @@ Item {
     readonly property real openWidth: Math.max(pillWidth, Math.min(maxWidth, lead + line.implicitWidth + 18))
 
     property color fill: M3.surfaceContainer   // same surface as the bar pill
+    readonly property color backing: M3.onGlass ? fill : M3.a(fill, Math.max(fill.a, 0.82))
     property real t: 0                    // 0 = pill, 1 = open island
     property real shakeX: 0
 
@@ -35,7 +36,9 @@ Item {
         visible: Motion.dock < 1
         opacity: 1 - Motion.dock
         radius: Theme.circle(height)
-        color: isle.fill
+        glassFill: M3.onGlass ? BarSettings.panelAlpha : 0.95
+        glassFrost: M3.onGlass ? 5 : 11
+        color: isle.backing
         layer.enabled: isle.shadow && visible
         layer.effect: MultiEffect {
             shadowEnabled: true; shadowColor: "#000000"
@@ -54,14 +57,19 @@ Item {
         g2: true; g2Smoothing: 0.82
         shoulder: 10
         radius: Theme.r(15)
-        color: isle.fill
+        glassFill: M3.onGlass ? BarSettings.panelAlpha : 0.95
+        glassFrost: M3.onGlass ? 5 : 11
+        color: isle.backing
     }
 
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onDoubleClicked: Preferences.alertClicked()
+        // one click opens the card; two go straight to where it came from
+        onClicked: single.restart()
+        onDoubleClicked: { single.stop(); Preferences.alertOpenApp() }
     }
+    Timer { id: single; interval: Qt.styleHints.mouseDoubleClickInterval; onTriggered: Preferences.alertExpand() }
 
     Item {
         id: content
@@ -84,13 +92,14 @@ Item {
                 visible: icon.status !== Image.Ready
                 name: Preferences.alertApp === "Battery" ? "mdi/battery-alert" : "mdi/bell"
                 size: 16
-                color: Preferences.alertUrgent ? M3.error : M3.primary
+                color: Preferences.alertUrgent ? Theme.cDanger : M3.ink
             }
             MouseArea {
                 anchors.fill: parent
                 anchors.margins: -8
                 cursorShape: Qt.PointingHandCursor
-                onClicked: Preferences.alertOpenApp()
+                onClicked: single.restart()
+                onDoubleClicked: { single.stop(); Preferences.alertOpenApp() }
             }
         }
 
@@ -108,14 +117,14 @@ Item {
                     id: head
                     text: Preferences.alertTitle || Preferences.alertApp
                     textFormat: Text.PlainText
-                    color: M3.surfaceText
+                    color: M3.ink
                     font.family: "JetBrainsMono Nerd Font"
                     font.pixelSize: 12; font.bold: true
                 }
                 Text {
                     text: Preferences.alertBody
                     textFormat: Text.PlainText
-                    color: M3.surfaceVariantText
+                    color: M3.ink
                     font.family: head.font.family
                     font.pixelSize: 12
                     // reduced motion: no scrolling, just cut off with an ellipsis

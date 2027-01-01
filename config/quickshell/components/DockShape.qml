@@ -17,6 +17,8 @@ Item {
     property bool g2: true
     property real g2Smoothing: 0.6
     property bool glass: true
+    property real glassFill: BarSettings.panelAlpha
+    property real glassFrost: 5
     readonly property bool glassOn: glass && Glass.active
 
     readonly property bool side: edge === "left" || edge === "right"
@@ -41,6 +43,8 @@ Item {
         layer.mipmap: true
         layer.textureSize: Qt.size(width * 2, height * 2)
         layer.effect: GlassEffect {
+            fillAlpha: Math.max(0.05, d.glassFill)
+            frost: d.glassFrost
             flushEdge: Qt.vector4d(d.edge === "left", d.edge === "top", d.edge === "right", d.edge === "bottom")
         }
         Shape {

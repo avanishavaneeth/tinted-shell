@@ -32,6 +32,8 @@ Item {
     property Gradient gradient: null
     property alias border: borderGroup
     property bool glass: false
+    property real glassFill: BarSettings.panelAlpha   // how much of the colour the glass keeps
+    property real glassFrost: 5                       // blur radius of the glass
 
     G2Border {
         id: borderGroup
@@ -108,7 +110,7 @@ Item {
         layer.smooth: true
         layer.mipmap: true
         layer.textureSize: Qt.size(width * 2, height * 2)
-        layer.effect: GlassEffect {}
+        layer.effect: GlassEffect { fillAlpha: Math.max(0.05, root.glassFill); frost: root.glassFrost }
 
         // solid fill + border
         Shape {

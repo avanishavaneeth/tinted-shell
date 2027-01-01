@@ -259,7 +259,7 @@ Item {
             Text {
                 visible: labelInput.text === ""
                 anchors.verticalCenter: parent.verticalCenter
-                text: "What are you studying? (saved with the session)"
+                text: "What are you working on? (saved with the session)"
                 color: Look.inkFaint; font: labelInput.font
             }
         }

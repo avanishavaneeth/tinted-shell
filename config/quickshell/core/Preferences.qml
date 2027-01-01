@@ -41,8 +41,8 @@ Singleton {
     property bool borders: false           // outlines on shell surfaces + Hyprland window borders (off = none)
     property bool weatherEnabled: true     // bar weather widget (Weather.qml)
     property string weatherUnit: "c"       // c | f
-    property real weatherLat: 0         // default 0 + 0 = locate from IP
-    property real weatherLon: 0
+    property real weatherLat: 9.93         // preset: Kochi. 0 + 0 = locate from IP
+    property real weatherLon: 76.27
     property string weatherProvider: "open-meteo"   // open-meteo | openweathermap | weatherapi (see Weather.qml)
     property var weatherKeys: ({})         // provider id -> API key, read from secrets.json (never preferences.json)
     property bool _bordersSeen: false
@@ -107,6 +107,7 @@ Singleton {
     // ---- transient feedback (bar style, mode, layout) ------------------------------
     property bool alerting: false       // the bar is showing a notification
     signal alertClicked()        // open the message drawer
+    signal alertExpand()      // one click on the bar island: show the whole card
     signal alertOpenApp()        // icon clicked
     signal alertCutOff()         // message didn't fit: show it from the side
     signal alertShake()

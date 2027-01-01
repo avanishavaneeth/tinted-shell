@@ -49,8 +49,8 @@ DEFAULTS: dict[str, Any] = {
     "holidayCharm": "snowflake",
     "weatherUnit": "c",
     "weatherProvider": "open-meteo",
-    "weatherLat": 0,   # default (0 + 0 = locate from IP)
-    "weatherLon": 0,
+    "weatherLat": 9.93,   # preset: Kochi (0 + 0 = locate from IP)
+    "weatherLon": 76.27,
 }
 
 # Accepted types and limits. Unknown keys are rejected instead of silently

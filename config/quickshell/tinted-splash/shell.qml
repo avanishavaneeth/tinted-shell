@@ -30,7 +30,7 @@ ShellRoot {
     Component.onCompleted: {
         sequence.start()
         // detached, so the last note can finish after the splash has quit
-        Quickshell.execDetached(["pw-play", "--volume", "0.6", Quickshell.shellDir + "/boot.wav"])
+        Quickshell.execDetached(["bash", Quickshell.shellDir + "/../scripts/boot-sound.sh", "splash"])
     }
     Timer { interval: 6500; running: true; onTriggered: Qt.quit() }   // safety net
 

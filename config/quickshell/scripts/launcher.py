@@ -25,18 +25,16 @@ def files(q):
     return out[:40]
 
 
-def commands(q):
+def commands(q, limit=200):
     out = [item(q, "Run this command", "run", q)] if q.strip() else []
     seen = set()
     word = q.split()[0].lower() if q.split() else ""
     for d in os.environ.get("PATH", "").split(os.pathsep):
         try:
-            for n in os.listdir(d):
-                if word and n.startswith(word) and n not in seen:
-                    seen.add(n)
+            seen.update(n for n in os.listdir(d) if n.startswith(word))
         except OSError:
             pass
-    return out + [item(n, "Command", "run", n) for n in sorted(seen)[:30]]
+    return out + [item(n, "", "run", n) for n in sorted(seen)[:limit] if n != q]
 
 
 def emoji(q):
@@ -126,25 +124,46 @@ def snippets(q):
     return [item(k, " ".join(v.split())[:80], "copy", v) for k, v in data.items() if q.lower() in (k + v).lower()]
 
 
-def packages(q):
-    if len(q.strip()) < 2 or not shutil.which("dnf"):
-        return [item("Type a package name", "Searches Fedora packages with dnf", "none", "")]
-    p = subprocess.run(["dnf", "-q", "repoquery", "--latest-limit=1", "--qf", "%{name}\t%{summary}\n",
-                        "*%s*" % q.strip()], capture_output=True, text=True, timeout=30)
-    seen = {}
-    for line in p.stdout.splitlines():
-        name, _, summary = line.partition("\t")
-        if name:
-            seen.setdefault(name, summary)
-    names = sorted(seen, key=lambda n: (n != q, not n.startswith(q), len(n)))[:30]
-    return [item(n, seen[n] + "  (Enter copies install command)", "copy", "sudo dnf install " + n) for n in names]
+def package_list():
+    """Every package dnf knows, as {name: summary}. Cached for a day."""
+    cache = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.join(HOME, ".cache"),
+                         "quickshell-packages.tsv")
+    fresh = os.path.exists(cache) and time.time() - os.path.getmtime(cache) < 86400
+    if not fresh:
+        p = subprocess.run(["dnf", "-q", "repoquery", "--available", "--latest-limit=1",
+                            "--qf", "%{name}\t%{summary}\n"], capture_output=True, text=True, timeout=120)
+        if p.returncode == 0 and p.stdout.strip():
+            os.makedirs(os.path.dirname(cache), exist_ok=True)
+            with open(cache + ".tmp", "w", encoding="utf-8") as f:
+                f.write(p.stdout)
+            os.replace(cache + ".tmp", cache)
+        elif not os.path.exists(cache):
+            raise RuntimeError(p.stderr.strip() or "dnf returned no packages")
+    with open(cache, encoding="utf-8") as f:
+        return dict(line.rstrip("\n").partition("\t")[::2] for line in f if "\t" in line)
+
+
+def packages(q, limit=200):
+    if not shutil.which("dnf"):
+        return [item("dnf not found", "Package search needs Fedora", "none", "")]
+    q = q.strip().lower()
+    all_ = package_list()
+    names = sorted((n for n in all_ if q in n.lower()),
+                   key=lambda n: (n.lower() != q, not n.lower().startswith(q), n.lower()))[:limit]
+    have = set()
+    if shutil.which("rpm"):
+        have = set(subprocess.run(["rpm", "-qa", "--qf", "%{name}\n"], capture_output=True,
+                                  text=True, timeout=30).stdout.split())
+    return [item(n, ("Installed \u00b7 " if n in have else "") + all_[n], "install", n) for n in names]
 
 
 if __name__ == "__main__":
     mode, query = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else ""
+    limit = int(sys.argv[3]) if len(sys.argv) > 3 else 200
     try:
-        result = {"files": files, "commands": commands, "emoji": emoji, "clipboard": clipboard, "windows": windows,
-                  "tools": tools, "snippets": snippets, "packages": packages, "web": web}[mode](query)
+        table = {"files": files, "commands": commands, "emoji": emoji, "clipboard": clipboard, "windows": windows,
+                  "tools": tools, "snippets": snippets, "packages": packages, "web": web}
+        result = table[mode](query, limit) if mode in ("commands", "packages") else table[mode](query)
     except Exception as err:
         result = [item("Search failed", str(err).replace(HOME, "~")[:100], "none", "")]
     print(json.dumps(result))

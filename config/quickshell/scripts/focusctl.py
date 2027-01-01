@@ -349,7 +349,7 @@ def coach(cfg: dict[str, Any], studied: int, scr: dict[str, Any]) -> dict[str, A
         yt = int(scr.get("youtubeMinutes", 0))
         if extra > 0:
             lead = "You spent {} min on YouTube and social today".format(ent) if yt else "You spent {} min on video and social today".format(ent)
-            msg = "{} ({} over your {} min allowance), so today's study target is {} min.".format(lead, extra, allowance, target)
+            msg = "{} ({} over your {} min allowance), so today's work target is {} min.".format(lead, extra, allowance, target)
         else:
             msg = "Entertainment is within your {} min allowance ({} min). Target stays {} min.".format(allowance, ent, target)
     left = max(0, target - studied)

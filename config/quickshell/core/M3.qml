@@ -109,5 +109,9 @@ Singleton {
 
     readonly property int grid: 8      // drag / resize snap step (px)
 
+    // text that has to be read: true white on dark colours, near black on light ones
+    readonly property bool onGlass: Glass.shown         // messages use the same glass as the bar
+    readonly property color ink: Theme.cBg.hslLightness > 0.5 ? "#000000" : "#ffffff"
+    readonly property color inkSoft: Qt.tint(ink, a(Theme.cBg, 0.16))
     function a(c, alpha) { return Qt.rgba(c.r, c.g, c.b, alpha) }
 }

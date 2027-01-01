@@ -158,7 +158,8 @@ Scope {
                 width: bodySlot.width
                 height: bodySlot.height
                 radius: Theme.r(28)
-                color: BarSettings.slide ? "transparent" : Surface.fill(M3.surface)
+                color: "transparent"
+                FloatSurface { fill: M3.surface }
                 focus: root.opened
                 clip: true
                 Keys.onEscapePressed: root.opened = false

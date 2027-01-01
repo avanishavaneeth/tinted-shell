@@ -318,7 +318,8 @@ Scope {
                 x: bodySlot.x; y: bodySlot.y
                 width: bodySlot.width; height: bodySlot.height
                 radius: Theme.r(28)
-                color: BarSettings.slide ? "transparent" : Surface.fill(Colors.bg)
+                color: "transparent"
+                FloatSurface { fill: Colors.bg }
 
                 FocusScope {
                     id: keys

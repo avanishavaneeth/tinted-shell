@@ -96,9 +96,8 @@ Scope {
                 width: root.shapes.length * 100 + (root.shapes.length - 1) * 12 + 2 * 24
                 height: 262
                 radius: Theme.r(28)
-                color: BarSettings.slide ? "transparent" : Surface.fill(M3.surfaceContainer)
-                border.width: BarSettings.slide ? 0 : Preferences.bw(Surface.borderWidth)
-                border.color: Surface.border
+                color: "transparent"
+                FloatSurface { fill: M3.surfaceContainer }
                 opacity: Motion.glide ? Motion.glideFade(root.reveal) : BarSettings.slide ? 1 : Math.min(1, root.reveal * 1.8) * 0.99
                 scale: BarSettings.slide || spawn.active ? 1 : 0.85 + 0.15 * root.reveal
                 transform: [

@@ -2901,7 +2901,7 @@ Scope {
     // ---- data ------------------------------------------------------------------------
     ListModel {
         id: todoModel
-        ListElement { task: "Study"; status: "To do" }
+        ListElement { task: "Work"; status: "To do" }
         ListElement { task: "Update system"; status: "In progress" }
         ListElement { task: "Organise files"; status: "Completed" }
     }

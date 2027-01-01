@@ -261,9 +261,8 @@ Scope {
                 y: (1 - Motion.dock) * (parent.height - height) / 2
                     + Motion.dock * (BarSettings.slideEdge === "bottom" ? parent.height - height + (1 - root.reveal) * (Motion.glide ? Motion.glidePx : height + 40) : (root.reveal - 1) * (Motion.glide ? Motion.glidePx : height + 40))
                 radius: Theme.r(28)
-                color: Theme.alpha(M3.surface, BarSettings.panelAlpha * (1 - Motion.dock))
-                border.width: BarSettings.slide ? 0 : Preferences.bw(1)
-                border.color: Surface.border
+                color: "transparent"
+                FloatSurface { fill: M3.surface }
                 opacity: Motion.glide ? Motion.glideFade(root.reveal) : BarSettings.slide ? 1 : Math.min(1, root.reveal * 1.25)
                 scale: BarSettings.slide || spawn.active ? 1 : 0.95 + 0.05 * root.reveal
                 transform: [

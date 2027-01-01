@@ -1,1 +1,46 @@
-[]
+[
+  {
+    "id": "mycnrd4t529",
+    "type": "visualizer",
+    "x": 0,
+    "y": 578,
+    "w": 420,
+    "h": 190,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
+  },
+  {
+    "id": "mycnrhih965",
+    "type": "calendar",
+    "x": 1056,
+    "y": 4,
+    "w": 304,
+    "h": 336,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
+  },
+  {
+    "id": "mycnrny3820",
+    "type": "year",
+    "x": 1126,
+    "y": 528,
+    "w": 240,
+    "h": 240,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
+  },
+  {
+    "id": "mycnrs5r876",
+    "type": "battery",
+    "x": 0,
+    "y": 0,
+    "w": 240,
+    "h": 240,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
+  }
+]

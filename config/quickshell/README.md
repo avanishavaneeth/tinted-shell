@@ -19,7 +19,7 @@ docs/            design + repair notes
 
 ## Design system
 Tokens live in `core/M3.qml` (`Appearance.qml` and `Look.qml` alias it); motion lives in `core/Motion.qml`.
-See [docs/DESIGN-SYSTEM.md](../../docs/DESIGN-SYSTEM.md).
+See [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md).
 
 ## Animation
 UI transitions route through `core/Motion.qml`.
@@ -84,7 +84,7 @@ rewrite folder, MIME, or other file-type icons.
 Add a Quickshell qmldir line when you add a component: `Name Name.qml` (`singleton Name Name.qml` for singletons).
 
 ## Desktop controls and repair notes
-See [docs/KEYBINDINGS.md](../../docs/KEYBINDINGS.md) for shell shortcuts and the editable desktop-widget workflow.
+See [docs/KEYBINDINGS.md](docs/KEYBINDINGS.md) for shell shortcuts and the editable desktop-widget workflow.
 
 ### Wallpaper picker persistence (Hyprland)
 

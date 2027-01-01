@@ -582,7 +582,8 @@ Scope {
                     Behavior on anchors.topMargin { NumberAnimation { duration: Motion.panel(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel } }
                     width: toolRow.implicitWidth + 16
                     height: 52; radius: Theme.r(26)
-                    color: BarSettings.slide ? "transparent" : Surface.fill(M3.surfaceContainerHigh)
+                    color: "transparent"
+                    FloatSurface { fill: M3.surfaceContainerHigh; glass: false; radius: Theme.r(26) }
                     opacity: win.dragging || (BarSettings.slide && toolbar.away) ? 0 : 1
                     Behavior on opacity { NumberAnimation { duration: Motion.panel(300); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel } }
                     Row {

@@ -59,7 +59,7 @@ Scope {
         { label: "Focus", icon: "timer", subs: [
             { t: "Pomodoro timer",        cmd: ipc("focushub", "tab", "timer") },
             { t: "Start / pause",         cmd: ipc("focushub", "startstop") },
-            { t: "Study stats",           cmd: ipc("focushub", "tab", "stats") },
+            { t: "Work stats",           cmd: ipc("focushub", "tab", "stats") },
             { t: "Pomodoro widget",       cmd: ipc("desktopwidgets", "add", "focus") },
             { t: "Do Not Disturb",        fn: () => Preferences.setMode(Preferences.dnd ? "active" : "dnd") } ] },
         { label: "Panels", icon: "panels", subs: [

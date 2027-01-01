@@ -10,10 +10,10 @@ ShaderEffect {
     property var wall: picture
     property vector4d flushEdge: Qt.vector4d(0, 0, 0, 0)
 
-    readonly property real fillAlpha: Math.max(0.05, BarSettings.panelAlpha)
+    property real fillAlpha: Math.max(0.05, BarSettings.panelAlpha)
     readonly property real bevel: Math.max(6, Math.min(22, Math.min(width, height) * 0.38))
     readonly property real bend: bevel * 1.7
-    readonly property real frost: 5
+    property real frost: 5
     readonly property real dispersion: 0.09
     readonly property color rimColor: Qt.tint("#ffffff", Theme.alpha(M3.primary, 0.3))
     readonly property size surfSize: Qt.size(width, height)
