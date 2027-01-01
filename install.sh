@@ -132,7 +132,7 @@ health() {
 }
 
 fedora_prep() {
-  sudo dnf install -y dnf-plugins-core && for c in nett00n/hyprland erikreider/swayosd scottames/awww; do
+  sudo dnf install -y dnf-plugins-core && for c in nett00n/hyprland erikreider/swayosd scottames/awww sneexy/zen-browser; do
     sudo dnf copr enable -y "$c" || return 1; done
 }
 
@@ -143,19 +143,19 @@ case " $ID ${ID_LIKE:-} " in
     add() { sudo zypper --non-interactive install "$@"; }
     BUILD="cmake ninja gcc-c++ git pkgconf-pkg-config qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel qt6-shadertools-devel qt6-wayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel libgbm-devel vulkan-devel jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel"
     RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
-    EXTRA="NetworkManager bluez pipewire wireplumber wl-clipboard tesseract-ocr libnotify-tools nautilus ffmpeg ImageMagick jq curl xdg-utils zenity upower qt6-webengine-imports qt6-declarative-imports" ;;
+    EXTRA="flatpak NetworkManager bluez pipewire wireplumber wl-clipboard tesseract-ocr libnotify-tools nautilus ffmpeg ImageMagick jq curl xdg-utils zenity upower qt6-webengine-imports qt6-declarative-imports" ;;
   *" fedora "*)
     PREP=fedora_prep
     add() { sudo dnf install -y "$@"; }
     BUILD="cmake ninja-build gcc-c++ git pkgconf-pkg-config qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtshadertools-devel qt6-qtwayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel mesa-libgbm-devel vulkan-headers jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel qt6-qtwebengine qt6-qtsvg"
     RUN="$RUN swayosd kvantum qt5ct qt6ct"
-    EXTRA="NetworkManager bluez pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils wl-clipboard tesseract tesseract-langpack-eng libnotify kde-connect nautilus yazi ffmpeg-free ImageMagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pillow python3-numpy rsms-inter-fonts firefox" ;;
+    EXTRA="NetworkManager bluez pipewire pipewire-utils pipewire-pulseaudio wireplumber pulseaudio-utils wl-clipboard tesseract tesseract-langpack-eng libnotify kde-connect nautilus yazi ffmpeg-free ImageMagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pillow python3-numpy rsms-inter-fonts zen-browser" ;;
   *" artix "*)
     add() { sudo pacman -S --needed --noconfirm "$@"; }
     PREP="sudo pacman -Syu --noconfirm"
     BUILD="base-devel cmake ninja git qt6-base qt6-declarative qt6-wayland qt6-svg qt6-shadertools qt6-webengine spirv-tools cli11 wayland wayland-protocols libdrm mesa vulkan-headers jemalloc libpipewire pam polkit glib2 libxcb"
     RUN="$RUN swayosd kvantum qt5ct qt6ct"
-    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font firefox"
+    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font flatpak"
     INIT=openrc; command -v dinitctl >/dev/null && INIT=dinit
     EXTRA="$EXTRA bluez-$INIT networkmanager-$INIT" ;;
   *" arch "*)
@@ -163,19 +163,19 @@ case " $ID ${ID_LIKE:-} " in
     PREP="sudo pacman -Syu --noconfirm"
     BUILD="base-devel cmake ninja git qt6-base qt6-declarative qt6-wayland qt6-svg qt6-shadertools qt6-webengine spirv-tools cli11 wayland wayland-protocols libdrm mesa vulkan-headers jemalloc libpipewire pam polkit glib2 libxcb"
     RUN="$RUN swayosd kvantum qt5ct qt6ct"
-    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font power-profiles-daemon firefox" ;;
+    EXTRA="networkmanager bluez bluez-utils pipewire pipewire-pulse wireplumber libpulse wl-clipboard tesseract tesseract-data-eng libnotify kdeconnect nautilus yazi ffmpeg imagemagick jq curl xdg-utils zenity upower lm_sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python-pillow python-numpy inter-font power-profiles-daemon flatpak" ;;
   *" debian "*)
     PREP="sudo apt-get update"
     add() { sudo apt-get install -y "$@"; }
     BUILD="build-essential cmake ninja-build git pkg-config qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-declarative-private-dev qt6-shadertools-dev qt6-wayland-dev qt6-wayland-private-dev spirv-tools libcli11-dev libwayland-dev wayland-protocols libdrm-dev libgbm-dev libvulkan-dev libjemalloc-dev libpipewire-0.3-dev libpam0g-dev libpolkit-agent-1-dev libglib2.0-dev libxcb1-dev qml6-module-qtwebengine qt6-svg-plugins"
     RUN="$RUN sway-osd qt-style-kvantum qt5ct qt6ct"
-    EXTRA="network-manager bluez pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils wl-clipboard tesseract-ocr libnotify-bin kdeconnect nautilus ffmpeg imagemagick jq curl xdg-utils zenity upower lm-sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pil python3-numpy fonts-inter power-profiles-daemon firefox-esr qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qt-labs-folderlistmodel" ;;
+    EXTRA="network-manager bluez pipewire pipewire-pulse pipewire-bin wireplumber pulseaudio-utils wl-clipboard tesseract-ocr libnotify-bin kdeconnect nautilus ffmpeg imagemagick jq curl xdg-utils zenity upower lm-sensors hyprpolkitagent hyprsunset xdg-desktop-portal-hyprland python3-pil python3-numpy fonts-inter power-profiles-daemon flatpak qml6-module-qtquick-controls qml6-module-qtquick-layouts qml6-module-qtquick-dialogs qml6-module-qtquick-effects qml6-module-qtquick-shapes qml6-module-qt-labs-folderlistmodel" ;;
   *" gentoo "*)
     PREP=gentoo_prep
     add() { sudo emerge --noreplace --ask=n "$@"; }
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
     RUN="app-shells/fish gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
-    EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
+    EXTRA="sys-apps/flatpak net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
   *) echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
 
@@ -253,7 +253,6 @@ if command -v apt-cache >/dev/null; then
     bad "This release has Qt $qt. Tinted needs Qt 6.6 or newer."; exit 1
   fi
 fi
-[[ $ID == ubuntu ]] && EXTRA=${EXTRA/firefox-esr/firefox}
 if ! step "Build tools" add $BUILD; then
   warn "Checking build tools one by one to find the broken one"
   FAILED=()
@@ -366,6 +365,24 @@ python_tools() {
 }
 step "tldr, shtab, wsdump" python_tools || MISSING+=("python-tools")
 if command -v tldr >/dev/null; then step "tldr pages" tldr --update || warn "Run 'tldr --update' later"; fi
+# Zen is the browser (SUPER+F runs "zen-browser"). Fedora gets it above; elsewhere use Flathub.
+zen() {
+  if ! command -v zen-browser >/dev/null; then
+    sudo -n flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo &&
+    retry sudo -n flatpak install -y --noninteractive flathub app.zen_browser.zen || return 1
+    mkdir -p "$HOME/.local/bin"
+    printf '#!/bin/sh\nexec flatpak run app.zen_browser.zen "$@"\n' >"$HOME/.local/bin/zen-browser"
+    chmod +x "$HOME/.local/bin/zen-browser"
+  fi
+  local d
+  for d in zen.desktop zen-browser.desktop app.zen_browser.zen.desktop; do
+    if [[ -f /usr/share/applications/$d || -f /var/lib/flatpak/exports/share/applications/$d ]]; then
+      xdg-settings set default-web-browser "$d" || true   # needs a desktop session; harmless if not
+      return 0
+    fi
+  done
+}
+step "Zen Browser" zen || MISSING+=("zen-browser")
 # your wallpaper sync script (the lock screen reads what it writes)
 if [[ -x $HOME/.local/bin/wallpaper-sync ]]; then ok "wallpaper-sync"
 else warn "wallpaper-sync is missing. Add it with ./collect.sh"; MISSING+=("wallpaper-sync"); fi
