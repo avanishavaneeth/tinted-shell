@@ -1,72 +1,173 @@
 #!/usr/bin/env bash
-# Tinted installer (GPL-3.0). Run as your normal user from the repo folder.
+# Tinted installer (GPL-3.0). Run as your normal user from the repo folder:
+#   ./install.sh
+# Rebuild Quickshell even if it is already installed:  FORCE_QS=1 ./install.sh
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")" && pwd)
 QS_COMMIT=9b0f339b19057f4731bf3b48293307d7ef241671
-[[ $EUID -ne 0 ]] || { echo "Do not run as root"; exit 1; }
+[[ $EUID -ne 0 ]] || { echo "Do not run as root. Run ./install.sh as your normal user."; exit 1; }
 . /etc/os-release
-MISSING=()
-PREP=true
+MISSING=()   # packages or tools that did not install
+BROKEN=()    # installed, but damaged or with broken dependencies
+PREP=true WORK="" KEEP="" PID="" WANT_LIVECSS=0
 LOG="$HOME/tinted-install.log"; : >"$LOG"
+STAMP="$HOME/.local/share/tinted/quickshell-commit"
+STARTED=$SECONDS
 
+# ───────────────────────── Look and feel ─────────────────────────
 B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'
-# Spinning logo: frames.txt holds 24 frames of 16 lines each
-can_spin() { [[ -t 1 && -f $REPO/frames.txt ]] && (( $(tput lines 2>/dev/null || echo 0) >= 20 )); }
-frame() { local l; for l in "${FRAMES[@]:$(($1 % 24 * 16)):16}"; do printf '\e[K%s%s%s\n' "$C" "$l" "$N"; done; }
-# Loading bar. Ninja writes [done/total] to the log while compiling;
-# this reads the newest one written since the current step started.
-progress() {
-  local now done_n total pct full bar empty
-  now=$(tail -c +"$1" "$LOG" | grep -ao '^\[[0-9]*/[0-9]*\]' | tail -n 1 | tr -d '[]') || return 0
-  [[ -n $now ]] || return 0
-  done_n=${now%/*} total=${now#*/}
-  (( total > 0 )) || return 0
-  pct=$((done_n * 100 / total)) full=$((done_n * 20 / total))
-  printf -v bar '%*s' "$full" ''; printf -v empty '%*s' $((20 - full)) ''
-  printf ' [%s%s] %d%% (%s)' "${bar// /#}" "${empty// /-}" "$pct" "$now"
+SHADES=("$C" "$C" "$C" "$C" "$C" "$C")
+if (( $(tput colors 2>/dev/null || echo 8) >= 256 )); then
+  SHADES=($'\e[38;5;51m' $'\e[38;5;45m' $'\e[38;5;39m' $'\e[38;5;75m' $'\e[38;5;111m' $'\e[38;5;147m')
+fi
+cols()  { tput cols 2>/dev/null || echo 80; }
+lines() { tput lines 2>/dev/null || echo 24; }
+took()  { local s=$((SECONDS - $1)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
+say()   { printf '   %s\n' "$*"; }
+ok()    { printf '   %s✓%s %s\n' "$G" "$N" "$*"; }
+warn()  { printf '   %s!%s %s\n' "$Y" "$N" "$*"; }
+bad()   { printf '   %s✗%s %s\n' "$R" "$N" "$*"; }
+hint()  { printf '   %s› %s%s\n' "$D" "$*" "$N"; }
+section() {
+  local rule; printf -v rule '%*s' 46 ''
+  printf '\n %s%s%s %s\n %s%s%s\n' "$B" "${SHADES[1]}" "$1" "$N" "$D" "${rule// /─}" "$N"
 }
-# like step, but with the logo turning while the command runs
-step_logo() {
-  local label=$1 i=0 pid
-  can_spin || { step "$@"; return; }
-  shift
-  local start=$(( $(wc -c <"$LOG") + 1 ))
-  "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
-  printf '\e[?25l'
-  while kill -0 "$pid" 2>/dev/null; do
-    frame $((i++)); printf '\e[K   %s%s\r\e[16A' "$label" "$(progress "$start")"; sleep 0.12
+confirm() { local a; read -rp "   $1 [y/N] " a || return 1; [[ $a == [yY]* ]]; }
+
+# Spinning logo: frames.txt holds 24 frames of 16 lines each
+FRAMES=()
+[[ -f $REPO/frames.txt ]] && mapfile -t FRAMES <"$REPO/frames.txt"
+can_spin() { [[ -t 1 ]] && (( ${#FRAMES[@]} >= 384 && $(lines) >= 22 && $(cols) >= 50 )); }
+frame() {
+  local i l row=0
+  i=$(($1 % 24 * 16))
+  for l in "${FRAMES[@]:$i:16}"; do
+    printf '\e[K%s%s%s\n' "${SHADES[(row / 3 + $1 / 4) % 6]}" "$l" "$N"; row=$((row + 1))
   done
-  printf '\e[J\e[?25h'
-  if wait "$pid"; then printf '   %s✓%s %s\n' "$G" "$N" "$label"
-  else printf '   %s✗%s %s\n' "$R" "$N" "$label"; return 1; fi
 }
 banner() {
   clear 2>/dev/null || true
   printf '\n'
   if can_spin; then
-    mapfile -t FRAMES <"$REPO/frames.txt"
-    local i; for ((i=0; i<24; i++)); do frame "$i"; sleep 0.07; printf '\e[16A'; done
+    local i; for ((i = 0; i < 48; i++)); do frame "$i"; sleep 0.05; printf '\e[16A'; done
+    frame 0
+  elif [[ -f $REPO/art.txt ]]; then printf '%s' "${SHADES[1]}"; cat "$REPO/art.txt"; printf '%s' "$N"
   fi
-  printf '%s' "$C"
-  if [[ -f $REPO/art.txt ]]; then cat "$REPO/art.txt"; else
-    printf '   ▀█▀ █ █▄ █ ▀█▀ █▀▀ █▀▄\n    █  █ █ ▀█  █  ██▄ █▄▀\n'
-  fi
-  printf '%s\n   %s%s · log: %s%s\n' "$N" "$D" "${PRETTY_NAME:-$ID}" "$LOG" "$N"
+  printf '\n   %s%sT I N T E D%s   %syour desktop, coloured by your wallpaper%s\n' "$B" "${SHADES[0]}" "$N" "$D" "$N"
+  printf '   %s%s · log: %s%s\n' "$D" "${PRETTY_NAME:-$ID}" "$LOG" "$N"
 }
-section() { printf '\n %s%s%s\n' "$B" "$1" "$N"; }
-# step "label" command... : animated spinner, output goes to the log
-step() {
-  local label=$1 f='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 pid; shift
-  local start=$(( $(wc -c <"$LOG") + 1 ))
-  "$@" </dev/null >>"$LOG" 2>&1 & pid=$!
-  while [[ -t 1 ]] && kill -0 "$pid" 2>/dev/null; do
-    printf '\r\e[K   %s%s%s %s%s' "$C" "${f:i++%10:1}" "$N" "$label" "$(progress "$start")"; sleep 0.1
+
+# ───────────────────────── Running steps ─────────────────────────
+# Loading bar. Ninja writes [done/total] to the log while compiling.
+progress() {
+  local now done_n total full bar empty
+  now=$(tail -c +"$1" "$LOG" | grep -ao '^\[[0-9]*/[0-9]*\]' | tail -n 1 | tr -d '[]') || return 0
+  [[ -n $now ]] || return 0
+  done_n=${now%/*} total=${now#*/}
+  (( total > 0 )) || return 0
+  full=$((done_n * 20 / total))
+  printf -v bar '%*s' "$full" ''; printf -v empty '%*s' $((20 - full)) ''
+  printf '[%s%s] %d%% (%s)' "${bar// /█}" "${empty// /░}" $((done_n * 100 / total)) "$now"
+}
+# The newest line of output, so you can see it is not stuck
+activity() { tail -c +"$1" "$LOG" | tail -n 1 | tr -cd '[:print:]' | cut -c1-$(($(cols) - 8)) || true; }
+
+# run_step spin|logo "label" command...
+run_step() {
+  local style=$1 label=$2 spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 from t=$SECONDS text rc=0
+  shift 2
+  from=$(($(wc -c <"$LOG") + 1))
+  printf '\n=== %s ===\n' "$label" >>"$LOG"
+  "$@" </dev/null >>"$LOG" 2>&1 & PID=$!
+  [[ $style == logo ]] && ! can_spin && style=spin
+  [[ $style == logo ]] && printf '\e[?25l'
+  while [[ -t 1 ]] && kill -0 "$PID" 2>/dev/null; do
+    text="$label $(progress "$from") $(took "$t")"
+    text=${text:0:$(($(cols) - 8))}
+    if [[ $style == logo ]]; then
+      frame "$i"
+      printf '\e[K   %s\n\e[K   %s%s%s\r\e[17A' "$text" "$D" "$(activity "$from")" "$N"
+    else
+      printf '\r\e[K   %s%s%s %s' "${SHADES[1]}" "${spin:i%10:1}" "$N" "$text"
+    fi
+    i=$((i + 1)); sleep 0.12
   done
-  if wait "$pid"; then printf '\r\e[K   %s✓%s %s\n' "$G" "$N" "$label"
-  else printf '\r\e[K   %s✗%s %s\n' "$R" "$N" "$label"; return 1; fi
+  wait "$PID" || rc=$?
+  PID=""
+  [[ $style == logo ]] && printf '\e[J\e[?25h'
+  printf '\r\e[K'
+  if ((rc == 0)); then ok "$label ${D}$(took "$t")${N}"; else bad "$label"; fi
+  return "$rc"
 }
-die() { printf '\n %sStopped.%s Last lines of the log:\n' "$R" "$N"; tail -n 15 "$LOG"; exit 1; }
-confirm() { local a; read -rp "   $1 [y/N] " a; [[ $a == [yY]* ]]; }
+step()      { run_step spin "$@"; }
+step_logo() { run_step logo "$@"; }
+# retry command... : three tries, for downloads
+retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "Try $n failed"; sleep $((n * 3)); done; return 1; }
+
+# Explain the most common failures in plain words
+explain() {
+  local t; t=$(tail -n 60 "$LOG")
+  case $t in
+    *"Killed signal"*|*"out of memory"*) hint "Ran out of memory. Give the machine more RAM or add swap, then run again." ;;
+    *"quota exceeded"*|*"No space left"*) hint "Disk is full. Free some space (check with: df -h ~), then run again." ;;
+    *"Could not resolve"*|*"Failed to connect"*|*"Connection timed out"*) hint "Network problem. Check your internet, then run again." ;;
+    *"unable to lock database"*) hint "Another package manager is running. Close it, then run again." ;;
+    *"invalid or corrupted package"*|*"signature"*) hint "Package keys look old. On Arch: sudo pacman -Sy archlinux-keyring" ;;
+    *) hint "Read the full log: less $LOG" ;;
+  esac
+}
+die() {
+  printf '\n %s%sStopped.%s Last lines of the log:\n\n' "$B" "$R" "$N"
+  tail -n 15 "$LOG"; printf '\n'; explain
+  hint "It is safe to run ./install.sh again."
+  exit 1
+}
+kill_tree() {
+  local c
+  for c in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$c"; done
+  kill "$1" 2>/dev/null || true
+}
+cleanup() {
+  printf '\e[?25h'
+  [[ -z $PID ]] || kill_tree "$PID"
+  [[ -z $KEEP ]] || kill "$KEEP" 2>/dev/null || true
+  [[ -z $WORK ]] || rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'printf "\n\n   Cancelled. Nothing else will run.\n"; exit 130' INT TERM
+
+# ───────────────────────── Packages ─────────────────────────
+pkg_ok() {
+  if command -v pacman >/dev/null; then pacman -T "$1" >/dev/null 2>&1
+  elif command -v dpkg-query >/dev/null; then dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'ok installed'
+  elif command -v portageq >/dev/null; then portageq has_version / "$1"
+  else rpm -q --whatprovides "$1" >/dev/null 2>&1; fi
+}
+add_retry() { add "$1" || { echo "Retrying $1"; sleep 2; add "$1"; } || pkg_ok "$1"; }
+# Look for damaged packages and broken dependencies after installing
+health() {
+  local out p
+  if command -v pacman >/dev/null; then
+    out=$(sudo -n pacman -Dk 2>&1) || { echo "$out"; BROKEN+=("dependency-database"); }
+    for p in $RUN $EXTRA; do
+      pacman -Qq "$p" >/dev/null 2>&1 || continue
+      out=$(sudo -n pacman -Qkq "$p" 2>&1) || { echo "$out"; BROKEN+=("$p"); }
+    done
+  elif command -v apt-get >/dev/null; then
+    out=$(sudo -n apt-get check 2>&1) || { echo "$out"; BROKEN+=("apt-dependencies"); }
+    out=$(dpkg --audit 2>&1) || true
+    [[ -z $out ]] || { echo "$out"; BROKEN+=("half-installed-packages"); }
+  elif command -v dnf >/dev/null; then
+    out=$(sudo -n dnf check 2>&1) || { echo "$out"; BROKEN+=("dnf-dependencies"); }
+  elif command -v zypper >/dev/null; then
+    out=$(sudo -n zypper --non-interactive verify --dry-run 2>&1) || true
+    echo "$out"
+    grep -q 'are satisfied' <<<"$out" || BROKEN+=("zypper-dependencies")
+  else
+    return 2
+  fi
+}
+
 fedora_prep() {
   sudo dnf install -y dnf-plugins-core && for c in nett00n/hyprland erikreider/swayosd scottames/awww; do
     sudo dnf copr enable -y "$c" || return 1; done
@@ -143,22 +244,46 @@ case " $ID ${ID_LIKE:-} " in
   *) joke; echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
 
+# ───────────────────────── Start ─────────────────────────
 banner
 joke
+
+section "Before we start"
+[[ -d $REPO/config && -f $REPO/patches/webengine-argv.patch ]] ||
+  { bad "config/ or patches/ is missing. Run this from a full copy of the repo."; exit 1; }
+ok "Repo files found"
+if command -v curl >/dev/null; then
+  curl -fsI --max-time 15 https://github.com >/dev/null 2>&1 ||
+    { bad "Cannot reach github.com. Check your internet."; exit 1; }
+  ok "Internet works"
+fi
+if [[ -e /var/lib/pacman/db.lck ]]; then
+  bad "pacman is locked. Close other installs. If none is running: sudo rm /var/lib/pacman/db.lck"; exit 1
+fi
+FREE=$(df -Pk "$HOME" | awk 'NR==2{print int($4/1048576)}')
+if ((FREE < 8)); then
+  warn "Only ${FREE} GB free. About 8 GB is a safer amount."
+  confirm "Continue anyway?" || exit 0
+else ok "${FREE} GB free disk space"; fi
+
 case " $ID ${ID_LIKE:-} " in
-  *" debian "*) printf '\n %sDebian, Ubuntu and Kali notice:%s some packages will not be supported.\n Please make sure the packages are installed properly.\n\n' "$Y" "$N" ;;
-  *" gentoo "*) printf '\n %sGentoo:%s everything compiles from source, so this takes a long time.\n This will set USE flags, enable the GURU overlay and allow its testing packages.\n\n' "$Y" "$N" ;;
+  *" debian "*) warn "Debian, Ubuntu, Kali: some packages may not exist. They will be listed at the end." ;;
+  *" gentoo "*) warn "Gentoo compiles everything, so this can take hours. Plug in and get comfortable."
+                warn "This will set USE flags, enable the GURU overlay and allow its testing packages." ;;
+  *" arch "*|*" artix "*) warn "Your whole system gets updated first (pacman -Syu)." ;;
 esac
+hint "Quickshell is compiled from source. It can take a long while on 1 or 2 cores."
+hint "Your old configs are backed up. Fish becomes your default shell."
+printf '\n'
 confirm "Install Tinted?" || exit 0
-sudo -v
-( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) & KEEP=$!
-# Build on the real disk, not /tmp. On Arch, /tmp lives in RAM and is small,
-# so compiling there fails with "Disk quota exceeded".
+confirm "Add live GTK colors (gtk-livecss, third-party code, optional)?" && WANT_LIVECSS=1
+sudo -v || { bad "sudo is needed to install packages."; exit 1; }
+( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) >/dev/null 2>&1 & KEEP=$!
+# Build on the real disk, not /tmp, which is often small and held in RAM
 mkdir -p "$HOME/.cache"
 WORK=$(mktemp -d "$HOME/.cache/tinted-build.XXXXXX")
-# Compiler temp files go to the same place
 export TMPDIR="$WORK"
-trap 'printf "\e[?25h"; kill $KEEP 2>/dev/null || true; rm -rf "$WORK"' EXIT
+say "Questions done. You can leave it running now."
 
 gentoo_prep() {
   local arch; arch=$(portageq envvar ARCH) || return 1
@@ -181,11 +306,17 @@ step "Preparing repositories" $PREP || die
 if command -v apt-cache >/dev/null; then
   qt=$(apt-cache policy qt6-base-dev 2>/dev/null | awk '/Candidate:/{print $2}')
   if [[ -n $qt ]] && dpkg --compare-versions "$qt" lt 6.6; then
-    printf '\n %sThis release has Qt %s. Tinted needs Qt 6.6 or newer.%s\n' "$R" "$qt" "$N"; exit 1
+    bad "This release has Qt $qt. Tinted needs Qt 6.6 or newer."; exit 1
   fi
 fi
 [[ $ID == ubuntu ]] && EXTRA=${EXTRA/firefox-esr/firefox}
-step "Build tools" add $BUILD || die
+if ! step "Build tools" add $BUILD; then
+  warn "Checking build tools one by one to find the broken one"
+  FAILED=()
+  for p in $BUILD; do step "$p" add_retry "$p" || FAILED+=("$p"); done
+  ((${#FAILED[@]} == 0)) || { bad "Cannot install: ${FAILED[*]}"; die; }
+fi
+
 # Extras used by config/fish
 if [[ $ID == gentoo || " ${ID_LIKE:-} " == *" gentoo "* ]]; then
   EXTRA="$EXTRA app-misc/fastfetch app-shells/starship sys-apps/lsd"
@@ -195,43 +326,65 @@ fi
 PKGS=($RUN $EXTRA) n=0
 for p in "${PKGS[@]}"; do
   n=$((n + 1))
-  step "($n/${#PKGS[@]}) $p" add "$p" || MISSING+=("$p")
+  step "($n/${#PKGS[@]}) $p" add_retry "$p" || MISSING+=("$p")
 done
 
 section "2/5  Quickshell"
-step "Downloading source" git clone https://github.com/quickshell-mirror/quickshell.git "$WORK/qs" || die
-step "Applying WebEngine fix" git -C "$WORK/qs" checkout -q "$QS_COMMIT" || die
-step "Patching" git -C "$WORK/qs" apply "$REPO/patches/webengine-argv.patch" || die
-step "Configuring" cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DNO_PCH=ON -DDISTRIBUTOR="Tinted installer" || die
-# (NO_PCH=ON above skips precompiled headers, which take a lot of disk and memory)
-
-# Each C++ compile job can need about 2 GB. Too many at once and Linux kills
-# the compiler ("Killed signal terminated program cc1plus").
-# So: one job per 2 GB of free RAM + swap, at least 1, at most one per CPU core.
-JOBS=$(awk '/^(MemAvailable|SwapFree):/{kb+=$2} END{print int(kb/2097152)}' /proc/meminfo)
-CORES=$(nproc)
-(( JOBS > CORES )) && JOBS=$CORES
-(( JOBS < 1 )) && JOBS=1
-step_logo "Compiling (be patient)" cmake --build "$WORK/build" --parallel "$JOBS" || die
-step "Installing qs" cmake --install "$WORK/build" || die
+export PATH="$HOME/.local/bin:$PATH"
+compile() {
+  local jobs cores
+  # About 2 GB of free RAM + swap per compile job, at least 1, at most one per core
+  jobs=$(awk '/^(MemAvailable|SwapFree):/{kb+=$2} END{print int(kb/2097152)}' /proc/meminfo)
+  cores=$(nproc)
+  if ((jobs > cores)); then jobs=$cores; fi
+  if ((jobs < 1)); then jobs=1; fi
+  echo "Compiling with $jobs job(s)"
+  cmake --build "$WORK/build" --parallel "$jobs"
+}
+fetch_qs() { rm -rf "$WORK/qs"; git clone https://github.com/quickshell-mirror/quickshell.git "$WORK/qs"; }
+if [[ -z ${FORCE_QS:-} && -f $STAMP && $(<"$STAMP") == "$QS_COMMIT" ]] && qs --version >/dev/null 2>&1; then
+  ok "Already built, skipping (FORCE_QS=1 to rebuild)"
+else
+  step "Downloading source" retry fetch_qs || die
+  step "Selecting the tested version" git -C "$WORK/qs" checkout -q "$QS_COMMIT" || die
+  step "Applying WebEngine fix" git -C "$WORK/qs" apply "$REPO/patches/webengine-argv.patch" || die
+  # NO_PCH=ON skips precompiled headers, which take a lot of disk and memory
+  step "Configuring" cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DNO_PCH=ON -DDISTRIBUTOR="Tinted installer" || die
+  hint "This is the long part. The bar counts files, so some steps look slow."
+  if ! step_logo "Compiling" compile; then
+    warn "Compile failed. Trying once more, one file at a time."
+    step_logo "Compiling (careful mode)" cmake --build "$WORK/build" --parallel 1 || die
+  fi
+  step "Installing qs" cmake --install "$WORK/build" || die
+  mkdir -p "${STAMP%/*}" && echo "$QS_COMMIT" >"$STAMP"
+fi
 
 section "3/5  Configs"
 BACKUP="$HOME/.config-backup-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$HOME/.config/cava" "$BACKUP"
 copy_one() {
-  local src=$1 dst="$HOME/.config/${1##*/}"
+  local src=$1 dst="$HOME/.config/${1##*/}" f
   if [[ -e $dst ]]; then cp -a "$dst" "$BACKUP/" || return 1; fi
-  mkdir -p "$dst" && cp -a "$src/." "$dst/" || return 1
+  if [[ -d $src ]]; then
+    mkdir -p "$dst" && cp -a "$src/." "$dst/" || return 1
+    # make sure every file really arrived
+    while IFS= read -r -d '' f; do
+      [[ -e $dst/${f#"$src"/} ]] || { echo "Missing after copy: $dst/${f#"$src"/}"; return 1; }
+    done < <(find "$src" -type f -print0)
+  else
+    cp -a "$src" "$dst" || return 1
+  fi
   grep -rlIF /home/mello "$dst" | xargs -r -d '\n' sed -i "s|/home/mello|$HOME|g" || true
 }
 for src in "$REPO"/config/*; do step "${src##*/}" copy_one "$src" || die; done
+ok "Old configs saved in $BACKUP"
 
-section "4/5  JetBrains Mono"
+section "4/5  Font and extras"
 font() {
   local dir="$HOME/.local/share/fonts/JetBrainsMono"
   mkdir -p "$dir" "$HOME/.config/fontconfig/conf.d" "$HOME/.config/kitty" &&
-  curl -fL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz -o "$WORK/font.tar.xz" &&
+  curl -fL --retry 3 https://github.com/ryanoasis/nerd-fonts/releases/latest/download/JetBrainsMono.tar.xz -o "$WORK/font.tar.xz" &&
   tar -xf "$WORK/font.tar.xz" -C "$dir" || return 1
   printf '%s\n' '<?xml version="1.0"?>' '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">' '<fontconfig><alias binding="strong"><family>monospace</family><prefer><family>JetBrainsMono Nerd Font</family></prefer></alias></fontconfig>' >"$HOME/.config/fontconfig/conf.d/50-tinted-mono.conf"
   touch "$HOME/.config/kitty/kitty.conf"
@@ -239,7 +392,7 @@ font() {
   printf '\nfont_family JetBrainsMono Nerd Font\n' >>"$HOME/.config/kitty/kitty.conf"
   fc-cache -f
 }
-step "Installing and setting as default" font || MISSING+=("JetBrainsMono-Nerd-Font")
+step "JetBrains Mono font" font || MISSING+=("JetBrainsMono-Nerd-Font")
 
 # Optional: gtk-livecss recolors open GTK 3/4 apps when gtk.css changes.
 # It is third-party code that gets loaded into your programs, so it is off by
@@ -262,34 +415,46 @@ livecss() {
   fi
   grep -qF libgtk_livecss "$conf" || printf '\n%s\n' "$line" >>"$conf"
 }
-if confirm "Add live GTK colors (gtk-livecss, third-party, optional)?"; then
-  step "gtk-livecss" livecss || MISSING+=("gtk-livecss")
-fi
+if ((WANT_LIVECSS)); then step "gtk-livecss" livecss || MISSING+=("gtk-livecss"); fi
 
-section "5/5  Services"
+section "5/5  Services and shell"
 enable() {
-  if [[ -d /run/systemd/system ]]; then sudo systemctl enable "$1"
-  elif command -v dinitctl >/dev/null; then sudo dinitctl enable "$([[ $1 == bluetooth ]] && echo bluetoothd || echo "$1")"
-  elif command -v rc-update >/dev/null; then sudo rc-update add "$1" default
+  if [[ -d /run/systemd/system ]]; then sudo -n systemctl enable "$1"
+  elif command -v dinitctl >/dev/null; then sudo -n dinitctl enable "$([[ $1 == bluetooth ]] && echo bluetoothd || echo "$1")"
+  elif command -v rc-update >/dev/null; then sudo -n rc-update add "$1" default
   else return 1; fi
 }
 step "Bluetooth" enable bluetooth || MISSING+=("enable:bluetooth")
 step "NetworkManager" enable NetworkManager || MISSING+=("enable:NetworkManager")
-
 # Make fish the default shell (its settings come from config/fish)
 fish_default() {
   local sh; sh=$(command -v fish) || return 1
-  grep -qxF "$sh" /etc/shells || echo "$sh" | sudo tee -a /etc/shells >/dev/null || return 1
-  sudo chsh -s "$sh" "$(id -un)"
+  grep -qxF "$sh" /etc/shells || echo "$sh" | sudo -n tee -a /etc/shells >/dev/null || return 1
+  sudo -n chsh -s "$sh" "$(id -un)"
 }
 step "Fish as default shell" fish_default || MISSING+=("fish-default-shell")
 
-section "Check"
-export PATH="$HOME/.local/bin:$PATH"
+section "Final check"
+hrc=0
+health >>"$LOG" 2>&1 || hrc=$?
+if ((hrc == 2)); then warn "Package health check is not available on this distro"
+elif ((${#BROKEN[@]})); then bad "Broken packages: ${BROKEN[*]}"
+else ok "No broken packages found"; fi
 for c in Hyprland fish qs matugen kitty rofi awww cava wl-copy grim slurp; do
-  if command -v "$c" >/dev/null; then printf '   %s✓%s %s\n' "$G" "$N" "$c"
-  else printf '   %s✗%s %s\n' "$R" "$N" "$c"; MISSING+=("$c"); fi
+  if command -v "$c" >/dev/null; then ok "$c"; else bad "$c"; MISSING+=("$c"); fi
 done
-printf '\n %sDone.%s Backup: %s\n' "$B" "$N" "$BACKUP"
-if ((${#MISSING[@]})); then printf ' %sFix these yourself:%s %s\n' "$Y" "$N" "${MISSING[*]}"; fi
-printf ' Reboot, then log into Hyprland.\n\n'
+if command -v qs >/dev/null && ! qs --version >>"$LOG" 2>&1; then
+  bad "qs is installed but does not start"; BROKEN+=("quickshell")
+fi
+
+if ((${#MISSING[@]} + ${#BROKEN[@]} == 0)); then
+  printf '\n %s%s✓ All done%s in %s.\n' "$B" "$G" "$N" "$(took "$STARTED")"
+else
+  printf '\n %s%sFinished with problems%s in %s.\n' "$B" "$Y" "$N" "$(took "$STARTED")"
+  ((${#MISSING[@]} == 0)) || warn "Not installed: ${MISSING[*]}"
+  ((${#BROKEN[@]} == 0)) || warn "Broken: ${BROKEN[*]}"
+  hint "Details are in $LOG. Fix those, then run ./install.sh again."
+fi
+say "Backup: $BACKUP"
+say "Reboot, then log into Hyprland."
+printf '\n'
