@@ -93,7 +93,7 @@ Scope {
 
     readonly property var results: {
         const apps = matches(query)
-        const m = apps.map(a => ({ id: a.id, label: a.name, icon: a.icon ? Quickshell.iconPath(a.icon, true) : "", glyph: a.icon ? "" : "󰀻", entry: a }))
+        const m = apps.map(a => ({ id: a.id, label: a.name, icon: a.icon ? AppIcons.path(a.icon) : "", glyph: a.icon ? "" : "󰀻", entry: a }))
         if (query.trim() !== "")
             m.push({ id: "__web", label: looksLikeUrl ? "Open" : "Search DuckDuckGo", glyph: looksLikeUrl ? "󰖟" : "󰍉", web: true })
         return m

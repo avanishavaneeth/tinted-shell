@@ -281,7 +281,7 @@ Scope {
         if (file === "") { focusApp(n); return }
         // documents and media open directly; anything else (scripts, launchers) only shows its folder
         const safe = /\.(png|jpe?g|gif|webp|svg|mp4|mkv|webm|mp3|wav|ogg|flac|pdf|txt|md|zip|docx?|xlsx?|pptx?)$/i.test(file)
-        Quickshell.execDetached(["xdg-open", safe ? file : file.slice(0, file.lastIndexOf("/") + 1)])
+        Quickshell.execDetached(["bash", Quickshell.shellDir + "/scripts/open-file.sh", safe ? file : file.slice(0, file.lastIndexOf("/") + 1)])
     }
     function fileIn(n) {
         const text = [n.body, n.summary, n.image].join("\n").replace(/<[^>]*>/g, " ")

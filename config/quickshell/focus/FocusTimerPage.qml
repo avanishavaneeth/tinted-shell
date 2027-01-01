@@ -189,6 +189,37 @@ Item {
         }
     }
 
+    // ---- today at a glance ---------------------------------------------------------
+    Row {
+        anchors.bottom: parent.bottom
+        anchors.horizontalCenter: parent.horizontalCenter
+        spacing: 10
+        visible: !page.custom
+        opacity: page._e(0.45)
+        Repeater {
+            model: {
+                const s = fs.stats, c = s ? s.coach : null
+                return [
+                    { t: "Today",    v: s ? s.todayMinutes + (c ? " / " + c.targetMinutes : "") + " min" : "–" },
+                    { t: "Sessions", v: s ? String(s.todaySessions) : "–" },
+                    { t: "Streak",   v: s ? s.streakDays + " d" : "–" },
+                    { t: "Next",     v: fs.isFocus ? ((fs.done + 1) % fs.every === 0 ? "Long break" : "Short break") : "Focus" }
+                ]
+            }
+            delegate: Rectangle {
+                required property var modelData
+                width: 124; height: 54; radius: Look.rChip; color: Look.tonal
+                Column {
+                    anchors.centerIn: parent; spacing: 3
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: modelData.v
+                           color: Look.ink; font.family: Appearance.font; font.pixelSize: 14 }
+                    Text { anchors.horizontalCenter: parent.horizontalCenter; text: Look.micro(modelData.t)
+                           color: Look.inkFaint; font.family: Appearance.font; font.pixelSize: 10 }
+                }
+            }
+        }
+    }
+
     // ---- lengths + label -------------------------------------------------------------
     Row {
         id: lengths

@@ -254,6 +254,7 @@ Scope {
 
     function open(q) { browserOpen = false; query = q || ""; cursor = 0; opened = true }
     onOpenedChanged: {
+        if (opened) AppIcons.refresh()
         if (opened) PanelSwitcher.open("launcher")
         else {
             PanelSwitcher.close("launcher")
@@ -367,7 +368,7 @@ Scope {
                     id: appIcon
                     x: 10; anchors.verticalCenter: parent.verticalCenter
                     width: 22; height: 22; sourceSize: Qt.size(44, 44); asynchronous: true
-                    source: row.modelData.entry && row.modelData.entry.icon ? Quickshell.iconPath(row.modelData.entry.icon, true) : ""
+                    source: row.modelData.entry && row.modelData.entry.icon ? AppIcons.path(row.modelData.entry.icon) : ""
                 }
                 LineIcon { visible: appIcon.source == ""; x: 12; anchors.verticalCenter: parent.verticalCenter
                            name: row.modelData.icon || "ui/" + ({ run: "terminal", web: "search", install: "package", open: "file" }[row.modelData.kind] || root.mode.icon)

@@ -949,6 +949,11 @@ def do_app_icons(theme, p, *, update_index=True, refresh_cache=True):
     log(f"app icons: {'recoloured' if enabled else 'restored'} {count} application icons")
     index_changed = _set_apps_index_entry(out, enabled and count > 0) if update_index else False
     changed |= index_changed
+    # the launcher watches this list (core/AppIcons.qml)
+    have = sorted(f.stem for f in (out / "scalable/apps").glob("*.svg")) if enabled else []
+    rev = hashlib.sha1(json.dumps([p["onWallAccent"], base, saturation, have]).encode()).hexdigest()[:8]
+    if not DRY and out.is_dir():
+        write_text(out / ".apps.json", json.dumps({"rev": rev, "icons": have}), True, backup=False)
     if changed and refresh_cache:
         _refresh_app_icon_cache(out)
     return changed

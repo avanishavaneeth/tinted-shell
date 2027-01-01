@@ -32,6 +32,8 @@ from __future__ import annotations
 import argparse
 import configparser
 import datetime as dt
+import hashlib
+import time
 import json
 import os
 import shutil
@@ -465,7 +467,7 @@ def cmd_ls(args: argparse.Namespace, cfg: dict[str, Any]) -> None:
         fail("outside your documents folders")
     if not target.is_dir():
         fail("not a folder: {}".format(target))
-    items = [e for e in (entry(p) for p in target.iterdir() if not p.name.startswith(".")) if e]
+    items = [e for e in (entry(p) for p in target.iterdir() if not p.name.startswith(".") and p.name != "Focus Links") if e]
     items.sort(key=lambda e: (not e["dir"], e["name"].lower()))
     root = next((r for r in roots if r == target.resolve() or r in target.resolve().parents), roots[0])
     parent = str(target.parent) if target.resolve() != root else ""
@@ -476,7 +478,7 @@ def walk_docs(cfg: dict[str, Any], max_files: int = 20000):
     seen = 0
     for root in allowed_roots(cfg):
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__")]
+            dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in ("node_modules", "__pycache__", LINKS)]
             for fn in filenames:
                 if fn.startswith("."):
                     continue
@@ -532,11 +534,49 @@ def cmd_search(args: argparse.Namespace, cfg: dict[str, Any]) -> None:
     emit({"ok": True, "items": ([e for _, e in hits] + content_hits)[:60]})
 
 
+LINKS = "Focus Links"
+NATIVE = {".md", ".pdf", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".gif", ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".mp4", ".webm", ".canvas"}
+
+
+def obsidian_target(p: Path, vault: Path) -> Path:
+    """A path inside the vault that Obsidian can show for p."""
+    p, root = p.resolve(), vault.resolve()
+    native = p.suffix.lower() in NATIVE
+    if native and root in p.parents:
+        return p
+    folder = root / LINKS
+    folder.mkdir(exist_ok=True)
+    key = "{}-{}".format(hashlib.sha1(str(p).encode()).hexdigest()[:6], p.name)
+    if native:  # symlink: edits reach the real file
+        link = folder / key
+        if not link.is_symlink():
+            link.symlink_to(p)
+        return link
+    note = folder / (key + ".md")  # everything else: a note showing a copy
+    body = "> Copy of [{}]({}). Edits here are overwritten.\n\n".format(p.name, p.as_uri())
+    if p.suffix.lower() in TEXT_EXT and p.stat().st_size < 1_000_000:
+        fence = "~" * 8
+        body += "{}{}\n{}\n{}\n".format(fence, p.suffix[1:], p.read_text(errors="replace"), fence)
+    note.write_text(body, encoding="utf-8")
+    return note
+
+
 def cmd_open(args: argparse.Namespace, cfg: dict[str, Any]) -> None:
     p = Path(args.path).expanduser()
     if not inside(p, allowed_roots(cfg)):
         fail("outside your documents folders")
-    emit(open_path(str(p)))
+    if p.is_dir():
+        fail("that is a folder")
+    vault = find_vault(cfg)
+    if vault is None:
+        fail("no Obsidian vault found: set \"vault\" in focus.json")
+    try:
+        target = obsidian_target(p, vault)
+    except OSError as exc:
+        fail("could not prepare file for Obsidian: {}".format(exc))
+    time.sleep(0.6)  # let Obsidian index a new link
+    from urllib.parse import quote
+    emit(open_path("obsidian://open?path=" + quote(str(target), safe="")))
 
 
 # ------------------------------------------------------------------ main

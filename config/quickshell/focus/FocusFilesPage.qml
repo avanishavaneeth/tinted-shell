@@ -34,6 +34,37 @@ Item {
     }
     function web() { if (q !== "") Quickshell.execDetached(["xdg-open", webUrl(q)]) }
 
+    // ---- file tree ------------------------------------------------------------------
+    ListModel { id: tree }
+    function node(it, depth, guides, last) {
+        return { path: it.path, name: it.name, dir: it.dir, ext: it.ext, size: it.size, modified: it.modified,
+                 snippet: it.snippet || "", line: it.line || 0, depth: depth, guides: guides, last: last, open: false }
+    }
+    function fill(at, list, depth, guides) {
+        for (let i = 0; i < list.length; i++) tree.insert(at + i, node(list[i], depth, guides, i === list.length - 1))
+    }
+    function toggle(i) {
+        const n = tree.get(i), path = n.path, depth = n.depth
+        if (n.open) {
+            tree.setProperty(i, "open", false)
+            while (i + 1 < tree.count && tree.get(i + 1).depth > depth) tree.remove(i + 1)
+            return
+        }
+        tree.setProperty(i, "open", true)
+        FocusState.run(["ls", path], d => {
+            if (!d || !d.ok) { page.error = d && d.error ? d.error : "Could not read folder"; return }
+            for (let k = 0; k < tree.count; k++) {
+                const m = tree.get(k)
+                if (m.path !== path) continue
+                // skip if closed again, or already filled, while we were waiting
+                if (m.open && !(k + 1 < tree.count && tree.get(k + 1).depth > depth))
+                    page.fill(k + 1, d.items, depth + 1, depth === 0 ? "" : m.guides + (m.last ? "0" : "1"))
+                return
+            }
+        })
+    }
+    onItemsChanged: { tree.clear(); fill(0, items, 0, "") }
+
     function take(d) {
         searching = false
         if (d && d.ok) { error = ""; items = d.items; if (d.path !== undefined) { folder = d.path; parentFolder = d.parent } }
@@ -50,26 +81,46 @@ Item {
         }
     }
     function openItem(it) {
-        if (it.dir && q === "") { view = "browse"; folder = it.path; load() }
-        else FocusState.run(["open", it.path], d => { if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open"
-            else Quickshell.execDetached(["qs", "ipc", "call", "focushub", "close"]) })   // don't cover the opened file
+        if (it.dir) {
+            view = "browse"
+            folder = it.path
+            field.text = ""
+            load()
+            return
+        }
+        // Focus Hub always opens through Obsidian (focusctl prepares a vault link / note).
+        // Outside the hub, open-file.sh routes by type: nvim for code, LibreOffice for office, PDF reader for PDFs.
+        FocusState.run(["open", it.path], d => {
+            if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open"
+            else Quickshell.execDetached(["qs", "ipc", "call", "focushub", "close"])
+        })
     }
     onActiveChanged: if (active) { load(); Qt.callLater(() => field.forceActiveFocus()) }
     onViewChanged: if (active && q === "") load()
     onInTextChanged: if (q !== "") load()
     Timer { id: debounce; interval: 260; onTriggered: page.load() }
 
-    function glyph(it) {
-        if (it.dir) return "󰉋"
-        const e = it.ext
-        if (e === "pdf") return "󰈦"
-        if (e === "md" || e === "txt" || e === "org") return "󰈙"
-        if (e === "png" || e === "jpg" || e === "jpeg" || e === "webp" || e === "svg") return "󰋩"
-        if (e === "doc" || e === "docx" || e === "odt") return "󰈬"
-        if (e === "ppt" || e === "pptx" || e === "odp") return "󰈧"
-        if (e === "xls" || e === "xlsx" || e === "csv" || e === "ods") return "󰈛"
-        if (e === "zip" || e === "gz" || e === "xz" || e === "tar") return "󰗄"
-        return "󰈔"
+    // Map file/folder → SVG icon name (assets/icons/). No Nerd Font glyphs —
+    // those were rendering as the broken "swiggy" symbols on some systems.
+    function iconName(it) {
+        if (it.dir) return it.open ? "folder-open" : "folder"
+        const e = (it.ext || "").toLowerCase()
+        if (e === "pdf") return "file-pdf"
+        if (e === "md" || e === "txt" || e === "org" || e === "canvas" || e === "rst") return "file-text"
+        if (e === "png" || e === "jpg" || e === "jpeg" || e === "webp" || e === "svg" || e === "gif") return "image"
+        if (e === "zip" || e === "gz" || e === "xz" || e === "tar" || e === "7z") return "archive"
+        if (e === "py" || e === "js" || e === "ts" || e === "qml" || e === "rs" || e === "go" ||
+            e === "lua" || e === "c" || e === "cpp" || e === "h" || e === "java") return "code"
+        return "file"
+    }
+    function iconColor(it) {
+        if (it.dir) return Look.accent
+        const e = (it.ext || "").toLowerCase()
+        if (e === "pdf") return Theme.cDanger || "#e06c75"
+        if (e === "md" || e === "txt" || e === "org" || e === "canvas") return Look.accent
+        if (e === "png" || e === "jpg" || e === "jpeg" || e === "webp" || e === "svg" || e === "gif") return "#61afef"
+        if (e === "py" || e === "js" || e === "ts" || e === "qml" || e === "rs") return "#98c379"
+        return Look.inkDim
     }
     function size(b) {
         if (b < 1024) return b + " B"
@@ -126,27 +177,60 @@ Item {
         }
     }
 
-    // ---- view switch + location ----------------------------------------------------------
+    // ---- view switch + location (breadcrumbs-style) --------------------------------------
     Row {
         id: tabs
         anchors.top: bar.bottom; anchors.topMargin: 14
         spacing: 8
-        FocusButton { label: "Recent"; size: 32; selected: page.view === "recent" && page.q === ""; onClicked: { page.view = "recent"; field.text = "" } }
-        FocusButton { label: "Browse"; size: 32; selected: page.view === "browse" && page.q === ""; onClicked: { page.view = "browse"; field.text = ""; page.load() } }
+        FocusButton {
+            label: "Recent"; size: 32
+            selected: page.view === "recent" && page.q === ""
+            onClicked: { page.view = "recent"; field.text = ""; page.load() }
+        }
+        FocusButton {
+            label: "Browse"; size: 32
+            selected: page.view === "browse" && page.q === ""
+            onClicked: { page.view = "browse"; field.text = ""; page.load() }
+        }
         FocusButton {
             visible: page.view === "browse" && page.q === "" && page.parentFolder !== ""
-            glyph: "󰁍"; size: 32; onClicked: { page.folder = page.parentFolder; page.load() }
+            glyph: "󰁍"; size: 32
+            onClicked: { page.folder = page.parentFolder; page.load() }
+        }
+        // Current path chip
+        Rectangle {
+            visible: page.view === "browse" && page.q === "" && page.folder !== ""
+            height: 32; radius: 16
+            color: Look.tonal
+            width: Math.min(pathLabel.implicitWidth + 24, 280)
+            Text {
+                id: pathLabel
+                anchors.centerIn: parent
+                width: parent.width - 20
+                elide: Text.ElideLeft
+                horizontalAlignment: Text.AlignHCenter
+                text: page.folder.replace(Quickshell.env("HOME") || "", "~")
+                color: Look.inkDim
+                font.family: Appearance.font; font.pixelSize: 11
+            }
+            MouseArea {
+                anchors.fill: parent
+                onClicked: {
+                    // jump to parent if possible
+                    if (page.parentFolder) { page.folder = page.parentFolder; page.load() }
+                }
+            }
         }
     }
     Text {
         anchors.verticalCenter: tabs.verticalCenter
         anchors.right: parent.right
-        width: parent.width - tabs.width - 20
+        width: Math.max(80, parent.width - tabs.width - 24)
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideLeft
         clip: true
-        text: page.q !== "" ? (page.searching ? "Searching..." : page.items.length + " found")
-              : (page.view === "browse" ? page.folder.replace(Quickshell.env("HOME"), "~") : "Latest changes in your documents")
+        text: page.q !== "" ? (page.searching ? "Searching…" : page.items.length + " found")
+              : (page.view === "browse" ? "" : "Latest changes in your documents")
         color: Look.inkFaint
         font.family: Appearance.font; font.pixelSize: 11
     }
@@ -156,51 +240,72 @@ Item {
         anchors.top: tabs.bottom; anchors.topMargin: 12
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         clip: true
-        spacing: 3
-        model: page.items
+        model: tree
         boundsBehavior: Flickable.StopAtBounds
-        delegate: Rectangle {
+        add: Transition { ParallelAnimation {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Motion.panel(220) }
+            NumberAnimation { property: "x"; from: -14; to: 0; duration: Motion.panel(280); easing.type: Easing.OutCubic } } }
+        remove: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Motion.panel(120) } }
+        displaced: Transition {
+            NumberAnimation { property: "y"; duration: Motion.panel(220); easing.type: Easing.OutCubic }
+            NumberAnimation { properties: "opacity"; to: 1; duration: Motion.panel(120) }
+            NumberAnimation { property: "x"; to: 0; duration: Motion.panel(120) } }
+        delegate: Item {
             id: row
-            required property var modelData
+            required property var model
+            required property int index
+            readonly property int indent: 24
+            readonly property color wire: Theme.alpha(Look.ink, 0.2)
             width: ListView.view.width
-            height: modelData.snippet ? 58 : 44
-            radius: Look.rChip
-            color: ma.containsMouse ? Look.tonal : "transparent"
-            Behavior on color { ColorAnimation { duration: Motion.panel(100) } }
-            Text {
-                id: ic
-                anchors.left: parent.left; anchors.leftMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                text: page.glyph(row.modelData)
-                color: row.modelData.dir ? Look.accent : Look.inkDim
-                font.pixelSize: 19
+            height: model.snippet ? 52 : 36
+            Repeater {   // lines of the folders above that still have more below
+                model: row.model.guides.length
+                delegate: Rectangle {
+                    required property int index
+                    visible: row.model.guides[index] === "1"
+                    x: 18 + index * row.indent; width: 1; height: row.height; color: row.wire
+                }
             }
-            Column {
-                anchors.left: ic.right; anchors.leftMargin: 14
-                anchors.right: meta.left; anchors.rightMargin: 12
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: 2
-                Text {
-                    width: parent.width; elide: Text.ElideMiddle
-                    text: row.modelData.name; color: Look.ink
-                    font.family: Appearance.font; font.pixelSize: 13
+            Item {       // this row's own elbow, drawn in when it appears
+                visible: row.model.depth > 0
+                x: 18 + (row.model.depth - 1) * row.indent
+                property real grow: 0
+                NumberAnimation on grow { from: 0; to: 1; duration: Motion.panel(320) }
+                Rectangle { width: 1; height: (row.model.last ? row.height / 2 : row.height) * parent.grow; color: row.wire }
+                Rectangle { y: row.height / 2; width: 14 * parent.grow; height: 1; color: row.wire }
+            }
+            Rectangle {
+                anchors.fill: parent; anchors.leftMargin: 6 + row.model.depth * row.indent; anchors.margins: 1
+                radius: Look.rChip
+                color: ma.containsMouse ? Look.tonal : "transparent"
+                LineIcon {
+                    id: ic
+                    x: 6; anchors.verticalCenter: parent.verticalCenter
+                    name: page.iconName(row.model)
+                    color: page.iconColor(row.model)
+                    size: 18
+                }
+                Column {
+                    anchors.left: ic.right; anchors.leftMargin: 10
+                    anchors.right: meta.left; anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    Text { width: parent.width; elide: Text.ElideMiddle; text: row.model.name
+                           color: Look.ink; font.family: Appearance.font; font.pixelSize: 13 }
+                    Text { visible: row.model.snippet !== ""; width: parent.width; elide: Text.ElideRight
+                           text: "line " + row.model.line + "  " + row.model.snippet
+                           color: Look.inkFaint; font.family: Appearance.font; font.pixelSize: 11 }
                 }
                 Text {
-                    visible: !!row.modelData.snippet
-                    width: parent.width; elide: Text.ElideRight
-                    text: "line " + row.modelData.line + "  " + row.modelData.snippet
+                    id: meta
+                    anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter
+                    text: row.model.dir ? "" : page.size(row.model.size) + "  ·  " + page.ago(row.model.modified)
                     color: Look.inkFaint; font.family: Appearance.font; font.pixelSize: 11
                 }
-            }
-            Text {
-                id: meta
-                anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter
-                text: row.modelData.dir ? page.ago(row.modelData.modified) : page.size(row.modelData.size) + "  -  " + page.ago(row.modelData.modified)
-                color: Look.inkFaint; font.family: Appearance.font; font.pixelSize: 11
             }
             MouseArea {
                 id: ma
                 anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor
-                onClicked: page.openItem(row.modelData)
+                onClicked: row.model.dir ? page.toggle(row.index) : page.openItem(row.model)
             }
         }
         Text {

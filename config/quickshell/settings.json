@@ -7,6 +7,6 @@
   "hypr": {
     "decoration.active_opacity": 1.0,
     "general.resize_on_border": true,
-    "decoration.rounding": 18
+    "decoration.rounding": 12
   }
 }
