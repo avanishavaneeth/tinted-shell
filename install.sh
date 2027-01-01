@@ -138,7 +138,12 @@ esac
 confirm "Install Tinted?" || exit 0
 sudo -v
 ( while sleep 50; do sudo -n true 2>/dev/null || exit; done ) & KEEP=$!
-WORK=$(mktemp -d)
+# Build on the real disk, not /tmp. On Arch, /tmp lives in RAM and is small,
+# so compiling there fails with "Disk quota exceeded".
+mkdir -p "$HOME/.cache"
+WORK=$(mktemp -d "$HOME/.cache/tinted-build.XXXXXX")
+# Compiler temp files go to the same place
+export TMPDIR="$WORK"
 trap 'printf "\e[?25h"; kill $KEEP 2>/dev/null || true; rm -rf "$WORK"' EXIT
 
 gentoo_prep() {
@@ -174,8 +179,17 @@ step "Downloading source" git clone https://github.com/quickshell-mirror/quicksh
 step "Applying WebEngine fix" git -C "$WORK/qs" checkout -q "$QS_COMMIT" || die
 step "Patching" git -C "$WORK/qs" apply "$REPO/patches/webengine-argv.patch" || die
 step "Configuring" cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DDISTRIBUTOR="Tinted installer" || die
-step_logo "Compiling (be patient)" cmake --build "$WORK/build" || die
+  -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DNO_PCH=ON -DDISTRIBUTOR="Tinted installer" || die
+# (NO_PCH=ON above skips precompiled headers, which take a lot of disk and memory)
+
+# Each C++ compile job can need about 2 GB. Too many at once and Linux kills
+# the compiler ("Killed signal terminated program cc1plus").
+# So: one job per 2 GB of free RAM + swap, at least 1, at most one per CPU core.
+JOBS=$(awk '/^(MemAvailable|SwapFree):/{kb+=$2} END{print int(kb/2097152)}' /proc/meminfo)
+CORES=$(nproc)
+(( JOBS > CORES )) && JOBS=$CORES
+(( JOBS < 1 )) && JOBS=1
+step_logo "Compiling (be patient)" cmake --build "$WORK/build" --parallel "$JOBS" || die
 step "Installing qs" cmake --install "$WORK/build" || die
 
 section "3/5  Configs"
