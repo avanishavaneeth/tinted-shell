@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tinted installer (GPL-3.0). Run as your normal user from the repo folder:
 #   ./install.sh
+# See what it would do, without changing anything:  ./install.sh --dry-run
 # Rebuild Quickshell even if it is already installed:  FORCE_QS=1 ./install.sh
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")" && pwd)
@@ -10,52 +11,25 @@ QS_COMMIT=9b0f339b19057f4731bf3b48293307d7ef241671
 MISSING=()   # packages or tools that did not install
 BROKEN=()    # installed, but damaged or with broken dependencies
 PREP=true WORK="" KEEP="" PID="" WANT_LIVECSS=0
-LOG="$HOME/tinted-install.log"; : >"$LOG"
+DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
+LOG="$HOME/tinted-install.log"; ((DRY)) && LOG=/dev/null
+: >"$LOG"
 STAMP="$HOME/.local/share/tinted/quickshell-commit"
 STARTED=$SECONDS
 
 # ───────────────────────── Look and feel ─────────────────────────
-B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' C=$'\e[36m' N=$'\e[0m'
-SHADES=("$C" "$C" "$C" "$C" "$C" "$C")
-if (( $(tput colors 2>/dev/null || echo 8) >= 256 )); then
-  SHADES=($'\e[38;5;51m' $'\e[38;5;45m' $'\e[38;5;39m' $'\e[38;5;75m' $'\e[38;5;111m' $'\e[38;5;147m')
-fi
+B=$'\e[1m' D=$'\e[2m' G=$'\e[32m' Y=$'\e[33m' R=$'\e[31m' A=$'\e[34m' N=$'\e[0m'
 cols()  { tput cols 2>/dev/null || echo 80; }
-lines() { tput lines 2>/dev/null || echo 24; }
 took()  { local s=$((SECONDS - $1)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
 say()   { printf '   %s\n' "$*"; }
 ok()    { printf '   %s✓%s %s\n' "$G" "$N" "$*"; }
 warn()  { printf '   %s!%s %s\n' "$Y" "$N" "$*"; }
 bad()   { printf '   %s✗%s %s\n' "$R" "$N" "$*"; }
 hint()  { printf '   %s› %s%s\n' "$D" "$*" "$N"; }
-section() {
-  local rule; printf -v rule '%*s' 46 ''
-  printf '\n %s%s%s %s\n %s%s%s\n' "$B" "${SHADES[1]}" "$1" "$N" "$D" "${rule// /─}" "$N"
-}
+section() { printf '\n %s%s%s\n' "$B" "$1" "$N"; }
 confirm() { local a; read -rp "   $1 [y/N] " a || return 1; [[ $a == [yY]* ]]; }
 
-# Spinning logo: frames.txt holds 24 frames of 16 lines each
-FRAMES=()
-[[ -f $REPO/frames.txt ]] && mapfile -t FRAMES <"$REPO/frames.txt"
-can_spin() { [[ -t 1 ]] && (( ${#FRAMES[@]} >= 384 && $(lines) >= 22 && $(cols) >= 50 )); }
-frame() {
-  local i l row=0
-  i=$(($1 % 24 * 16))
-  for l in "${FRAMES[@]:$i:16}"; do
-    printf '\e[K%s%s%s\n' "${SHADES[(row / 3 + $1 / 4) % 6]}" "$l" "$N"; row=$((row + 1))
-  done
-}
-banner() {
-  clear 2>/dev/null || true
-  printf '\n'
-  if can_spin; then
-    local i; for ((i = 0; i < 48; i++)); do frame "$i"; sleep 0.05; printf '\e[16A'; done
-    frame 0
-  elif [[ -f $REPO/art.txt ]]; then printf '%s' "${SHADES[1]}"; cat "$REPO/art.txt"; printf '%s' "$N"
-  fi
-  printf '\n   %s%sT I N T E D%s   %syour desktop, coloured by your wallpaper%s\n' "$B" "${SHADES[0]}" "$N" "$D" "$N"
-  printf '   %s%s · log: %s%s\n' "$D" "${PRETTY_NAME:-$ID}" "$LOG" "$N"
-}
+banner() { printf '\n %s●%s %sTinted%s  %s%s%s\n' "$A" "$N" "$B" "$N" "$D" "${PRETTY_NAME:-$ID}" "$N"; }
 
 # ───────────────────────── Running steps ─────────────────────────
 # Loading bar. Ninja writes [done/total] to the log while compiling.
@@ -72,35 +46,24 @@ progress() {
 # The newest line of output, so you can see it is not stuck
 activity() { tail -c +"$1" "$LOG" | tail -n 1 | tr -cd '[:print:]' | cut -c1-$(($(cols) - 8)) || true; }
 
-# run_step spin|logo "label" command...
-run_step() {
-  local style=$1 label=$2 spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 from t=$SECONDS text rc=0
-  shift 2
+# step "label" command... : one line with a spinner; the output goes to the log
+step() {
+  local label=$1 spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0 from t=$SECONDS text rc=0
+  shift
   from=$(($(wc -c <"$LOG") + 1))
   printf '\n=== %s ===\n' "$label" >>"$LOG"
   "$@" </dev/null >>"$LOG" 2>&1 & PID=$!
-  [[ $style == logo ]] && ! can_spin && style=spin
-  [[ $style == logo ]] && printf '\e[?25l'
   while [[ -t 1 ]] && kill -0 "$PID" 2>/dev/null; do
     text="$label $(progress "$from") $(took "$t")"
-    text=${text:0:$(($(cols) - 8))}
-    if [[ $style == logo ]]; then
-      frame "$i"
-      printf '\e[K   %s\n\e[K   %s%s%s\r\e[17A' "$text" "$D" "$(activity "$from")" "$N"
-    else
-      printf '\r\e[K   %s%s%s %s' "${SHADES[1]}" "${spin:i%10:1}" "$N" "$text"
-    fi
+    printf '\r\e[K   %s%s%s %s' "$A" "${spin:i%10:1}" "$N" "${text:0:$(($(cols) - 8))}"
     i=$((i + 1)); sleep 0.12
   done
   wait "$PID" || rc=$?
   PID=""
-  [[ $style == logo ]] && printf '\e[J\e[?25h'
   printf '\r\e[K'
   if ((rc == 0)); then ok "$label ${D}$(took "$t")${N}"; else bad "$label"; fi
   return "$rc"
 }
-step()      { run_step spin "$@"; }
-step_logo() { run_step logo "$@"; }
 # retry command... : three tries, for downloads
 retry() { local n; for n in 1 2 3; do "$@" && return 0; echo "Try $n failed"; sleep $((n * 3)); done; return 1; }
 
@@ -174,34 +137,6 @@ fedora_prep() {
 }
 
 RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
-# Distro jokes. All in good fun. Derivatives get their parent's joke.
-roast() {
-  case $1 in
-    arch) echo "Arch Linux: mid. Gentoo: peak." ;;
-    gentoo) echo "Peak. See you when it finishes compiling." ;;
-    fedora) echo "Linus uses it." ;;
-    rhel) echo "Red Hat? Paying for Linux, are we?" ;;
-    opensuse*|suse) echo "Did you choose it because of its name?" ;;
-    kali) echo "Dr. Robot, is that you?" ;;
-    debian) echo "How was your hip replacement?" ;;
-    *) return 1 ;;
-  esac
-}
-joke() {
-  local j p
-  if ! j=$(roast "$ID"); then
-    j="Excuse me, who are you?"
-    for p in ${ID_LIKE:-}; do
-      if j=$(roast "$p"); then
-        [[ $p == debian ]] && j="How's your hip replacement?"
-        j="Oh, you're a son of ${p^}. $j"; break
-      fi
-      j="Excuse me, who are you?"
-    done
-  fi
-  printf '\n   %s%s%s\n   %s(Just jokes. Every distro is welcome to be teased.)%s\n' "$Y" "$j" "$N" "$D" "$N"
-}
-
 case " $ID ${ID_LIKE:-} " in
   *" opensuse-tumbleweed "*)
     PREP="sudo zypper --non-interactive refresh"
@@ -241,12 +176,21 @@ case " $ID ${ID_LIKE:-} " in
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
     RUN="app-shells/fish gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
     EXTRA="net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
-  *) joke; echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
+  *) echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac
 
 # ───────────────────────── Start ─────────────────────────
 banner
-joke
+if ((DRY)); then
+  section "Dry run: nothing is installed or changed"
+  say "Packages:"; echo "$BUILD $RUN $EXTRA" | fold -s -w $(($(cols) - 6)) | sed 's/^/     /'
+  say "Replaced in ~/.config (old copies are backed up):"
+  for src in "$REPO"/config/*; do say "  ${src##*/}$([[ -e $HOME/.config/${src##*/} ]] && echo '   (you have one)')"; done
+  say "Scripts for ~/.local/bin: $(find "$REPO/local/bin" -type f 2>/dev/null | wc -l)"
+  say "Wallpapers for ~/Pictures/wallpapers: $(find "$REPO/wallpapers" -type f 2>/dev/null | wc -l)"
+  say "Also: enables Bluetooth and NetworkManager, makes Fish your shell, builds Quickshell."
+  exit 0
+fi
 
 section "Before we start"
 [[ -d $REPO/config && -f $REPO/patches/webengine-argv.patch ]] ||
@@ -326,8 +270,10 @@ fi
 PKGS=($RUN $EXTRA) n=0
 for p in "${PKGS[@]}"; do
   n=$((n + 1))
-  step "($n/${#PKGS[@]}) $p" add_retry "$p" || MISSING+=("$p")
+  printf '\r\e[K   %s%d/%d%s %s' "$A" "$n" "${#PKGS[@]}" "$N" "$p"
+  add_retry "$p" </dev/null >>"$LOG" 2>&1 || MISSING+=("$p")
 done
+printf '\r\e[K'; ok "${#PKGS[@]} packages checked"
 
 section "2/5  Quickshell"
 export PATH="$HOME/.local/bin:$PATH"
@@ -352,9 +298,9 @@ else
   step "Configuring" cmake -S "$WORK/qs" -B "$WORK/build" -GNinja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DCRASH_HANDLER=OFF -DNO_PCH=ON -DDISTRIBUTOR="Tinted installer" || die
   hint "This is the long part. The bar counts files, so some steps look slow."
-  if ! step_logo "Compiling" compile; then
+  if ! step "Compiling" compile; then
     warn "Compile failed. Trying once more, one file at a time."
-    step_logo "Compiling (careful mode)" cmake --build "$WORK/build" --parallel 1 || die
+    step "Compiling (careful mode)" cmake --build "$WORK/build" --parallel 1 || die
   fi
   step "Installing qs" cmake --install "$WORK/build" || die
   mkdir -p "${STAMP%/*}" && echo "$QS_COMMIT" >"$STAMP"
@@ -386,14 +332,43 @@ local_bin() {
   mkdir -p "$HOME/.local/bin" "$BACKUP/local-bin" || return 1
   for f in "$REPO"/local/bin/*; do
     [[ -f $f ]] || continue
+    case "${f##*/}" in tldr|shtab|wsdump) continue ;; esac    # installed with pipx below
     dst="$HOME/.local/bin/${f##*/}"
     if [[ -e $dst ]]; then cp -a "$dst" "$BACKUP/local-bin/" || return 1; fi
     install -m 755 "$f" "$dst" || return 1
+    if grep -Iq /home/mello "$dst"; then sed -i "s|/home/mello|$HOME|g" "$dst"; fi
   done
 }
 if [[ -d $REPO/local/bin ]]; then step "Local scripts" local_bin || die; fi
 
+# Wallpapers: added next to yours, never overwriting a file with the same name
+wallpapers() {
+  local f dir="$HOME/Pictures/wallpapers"
+  mkdir -p "$dir" || return 1
+  for f in "$REPO"/wallpapers/*; do
+    [[ -f $f && ! -e $dir/${f##*/} ]] || continue
+    cp -- "$f" "$dir/" || return 1
+  done
+}
+if [[ -d $REPO/wallpapers ]]; then step "Wallpapers" wallpapers || warn "Wallpapers were not copied"; fi
+
 section "4/5  Extras"
+# Python command line tools, each in its own environment (pipx puts them in ~/.local/bin)
+python_tools() {
+  command -v pipx >/dev/null || add pipx || add python-pipx || add python3-pipx || add dev-python/pipx || return 1
+  local pair cmd pkg rc=0
+  for pair in tldr:tldr shtab:shtab wsdump:websocket-client; do
+    cmd=${pair%:*} pkg=${pair#*:}
+    [[ -x $HOME/.local/bin/$cmd ]] && "$HOME/.local/bin/$cmd" --help >/dev/null 2>&1 && continue
+    retry pipx install --force "$pkg" || rc=1
+  done
+  return $rc
+}
+step "tldr, shtab, wsdump" python_tools || MISSING+=("python-tools")
+if command -v tldr >/dev/null; then step "tldr pages" tldr --update || warn "Run 'tldr --update' later"; fi
+# your wallpaper sync script (the lock screen reads what it writes)
+if [[ -x $HOME/.local/bin/wallpaper-sync ]]; then ok "wallpaper-sync"
+else warn "wallpaper-sync is missing. Add it with ./collect.sh"; MISSING+=("wallpaper-sync"); fi
 
 # Optional: gtk-livecss recolors open GTK 3/4 apps when gtk.css changes.
 # It is third-party code that gets loaded into your programs, so it is off by

@@ -53,6 +53,10 @@ cd tinted-shell
 ./install.sh
 ```
 
+Preview first, without changing anything: `./install.sh --dry-run`
+
+To add your own scripts and wallpapers to your copy of the repo, run `./collect.sh`.
+
 The script installs packages, builds Quickshell with a WebEngine fix into `~/.local/bin/qs`, backs up the config folders it touches to `~/.config-backup-<date>`, then copies the Tinted configs.
 
 Make sure `~/.local/bin` comes first in your `PATH`, so this `qs` is the one that runs. Check monitor settings in `~/.config/hypr/config/monitors.lua`, then log into Hyprland.
