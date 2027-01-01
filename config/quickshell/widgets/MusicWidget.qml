@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import Quickshell.Services.Mpris
 import QtQuick
 import QtQuick.Effects
 import "../core"
@@ -43,14 +44,27 @@ Scope {
     property bool opened: false
     property bool windowVisible: false
 
-    property string title: "Nothing playing"
-    property string artist: "Open your music player"
-    property string album: ""
-    property string player: ""
-    property string artUrl: ""
-    property string status: "Stopped"
+    readonly property var activePlayer: {
+        const players = Mpris.players.values
+        for (let i = 0; i < players.length; i++)
+            if (players[i] && players[i].isPlaying) return players[i]
+        return players.length ? players[0] : null
+    }
+    readonly property string title: activePlayer && activePlayer.trackTitle
+        ? String(activePlayer.trackTitle) : "Nothing playing"
+    readonly property string artist: activePlayer && activePlayer.trackArtist
+        ? String(activePlayer.trackArtist) : idleLine()
+    readonly property string album: activePlayer ? String(activePlayer.trackAlbum || "") : ""
+    readonly property string player: activePlayer ? String(activePlayer.identity || "") : ""
+    readonly property string artUrl: activePlayer ? String(activePlayer.trackArtUrl || "") : ""
+    readonly property string status: !activePlayer ? "Stopped"
+        : activePlayer.playbackState === MprisPlaybackState.Playing ? "Playing"
+        : activePlayer.playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
+    readonly property real duration: activePlayer && activePlayer.lengthSupported
+        ? Math.max(0, activePlayer.length) : 0
+    readonly property string trackKey: activePlayer
+        ? String(activePlayer.dbusName) + "|" + String(activePlayer.uniqueId) + "|" + title + "|" + artist : ""
     property real position: 0
-    property real duration: 0
     property bool seeking: false
     property double lastSeekAt: 0
     property real trackReveal: 1
@@ -61,7 +75,7 @@ Scope {
     readonly property bool muted: volume < 0.005
     property bool shuffle: false
     property string loopMode: "None"
-    // when we last changed something, so a slow poll can't undo it on screen
+    // Protect recent user changes from the sync timer.
     property double lastVolAt: 0
     property double lastModeAt: 0
 
@@ -111,8 +125,7 @@ Scope {
         closeTimer.stop()
         windowVisible = true
         opened = true
-        poll.running = true
-        volPoll.running = true
+        syncPlayerState()
         Qt.callLater(() => keyScope.forceActiveFocus())   // shortcuts work straight away
     }
 
@@ -169,29 +182,42 @@ Scope {
         }
     }
 
-    function applyState(newTitle, newArtist, newArt, length, newStatus, pos, newAlbum, newPlayer) {
-        const t = newTitle.length ? newTitle : "Nothing playing"
-        if (t !== title) {
-            position = 0
-            trackAnim.restart()
-            if (newTitle.length) titleEgg(t.toLowerCase())
+    function syncPlayerState() {
+        const p = activePlayer
+        if (!p) {
+            if (!seeking) position = 0
+            shuffle = false
+            loopMode = "None"
+            return
         }
-        title = t
-        artist = newTitle.length ? newArtist : idleLine()
-        album = newTitle.length ? newAlbum : ""
-        player = newTitle.length ? newPlayer : ""
-        artUrl = newArt
-        duration = length
-        status = newStatus
-        const fresh = Date.now() - lastSeekAt > 700
-        if (!seeking && fresh && (Math.abs(pos - position) > 0.3 || newStatus !== "Playing"))
-            position = pos
+        if (Date.now() - lastVolAt > 700)
+            volume = p.volumeSupported ? Math.max(0, Math.min(1, p.volume)) : 1
+        if (Date.now() - lastModeAt > 700) {
+            shuffle = p.shuffleSupported && p.shuffle
+            loopMode = !p.loopSupported ? "None" : p.loopState === MprisLoopState.Track ? "Track"
+                : p.loopState === MprisLoopState.Playlist ? "Playlist" : "None"
+        }
+        if (!seeking && Date.now() - lastSeekAt > 700) {
+            p.positionChanged()
+            position = Math.max(0, p.position)
+        }
+    }
+
+    onActivePlayerChanged: syncPlayerState()
+    onTrackKeyChanged: {
+        if (activePlayer) activePlayer.positionChanged()
+        position = activePlayer ? Math.max(0, activePlayer.position) : 0
+        if (title !== "Nothing playing") {
+            trackAnim.restart()
+            titleEgg(title.toLowerCase())
+        }
     }
 
     function commitSeek() {
-        if (duration <= 0) return
+        const p = activePlayer
+        if (!p || duration <= 0 || !p.canSeek || !p.positionSupported) return
         lastSeekAt = Date.now()
-        Quickshell.execDetached(["playerctl", "position", String(Math.max(0, Math.min(duration, position)))])
+        p.position = Math.max(0, Math.min(duration, position))
     }
 
     function skipBy(seconds) {
@@ -202,9 +228,11 @@ Scope {
     }
 
     function setVolume(v) {
+        const p = activePlayer
+        if (!p || !p.canControl || !p.volumeSupported) return
         volume = Math.max(0, Math.min(1, v))
         lastVolAt = Date.now()
-        Quickshell.execDetached(["playerctl", "volume", volume.toFixed(3)])
+        p.volume = volume
     }
 
     function nudgeVolume(delta) {
@@ -235,33 +263,35 @@ Scope {
     }
 
     function togglePlay() {
-        Quickshell.execDetached(["playerctl", "play-pause"])
-        status = playing ? "Paused" : "Playing"
-        pollSoon.restart()
+        if (activePlayer && activePlayer.canTogglePlaying) activePlayer.togglePlaying()
     }
 
     function toggleShuffle() {
+        const p = activePlayer
+        if (!p || !p.canControl || !p.shuffleSupported) return
+        p.shuffle = !p.shuffle
+        shuffle = p.shuffle
         lastModeAt = Date.now()
-        Quickshell.execDetached(["playerctl", "shuffle", "Toggle"])
-        root.shuffle = !root.shuffle
-        say(root.shuffle ? "🔀 shuffle on" : "shuffle off")
-        pollSoon.restart()
+        say(shuffle ? "🔀 shuffle on" : "shuffle off")
     }
 
     function cycleLoop() {
-        if (root.loopMode === "None") root.loopMode = "Track"
-        else if (root.loopMode === "Track") root.loopMode = "Playlist"
-        else root.loopMode = "None"
+        const p = activePlayer
+        if (!p || !p.canControl || !p.loopSupported) return
+        p.loopState = p.loopState === MprisLoopState.None ? MprisLoopState.Track
+            : p.loopState === MprisLoopState.Track ? MprisLoopState.Playlist : MprisLoopState.None
+        loopMode = p.loopState === MprisLoopState.Track ? "Track"
+            : p.loopState === MprisLoopState.Playlist ? "Playlist" : "None"
         lastModeAt = Date.now()
-        Quickshell.execDetached(["playerctl", "loop", root.loopMode])
-        say(root.loopMode === "Track" ? "🔂 repeat one"
-            : root.loopMode === "Playlist" ? "🔁 repeat all" : "repeat off")
-        pollSoon.restart()
+        say(loopMode === "Track" ? "🔂 repeat one"
+            : loopMode === "Playlist" ? "🔁 repeat all" : "repeat off")
     }
 
-    function changeTrack(direction) {          // "previous" or "next"
-        Quickshell.execDetached(["playerctl", direction])
-        pollSoon.restart()
+    function changeTrack(direction) {
+        const p = activePlayer
+        if (!p) return
+        if (direction === "previous" && p.canGoPrevious) p.previous()
+        else if (direction === "next" && p.canGoNext) p.next()
     }
 
     function copyNowPlaying() {
@@ -340,83 +370,21 @@ Scope {
         onTriggered: root.discoHue = (root.discoHue + frameTime * 0.35) % 1
     }
 
-    Process {
-        id: poll
-        command: ["playerctl", "metadata", "--format",
-            ["{{title}}", "{{artist}}", "{{mpris:artUrl}}", "{{mpris:length}}", "{{status}}", "{{position}}",
-             "{{album}}", "{{playerName}}"].join("\t")]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const raw = this.text.replace(/\n$/, "")
-                if (!raw.length) {
-                    root.applyState("", "", "", 0, "Stopped", 0, "", "")
-                    return
-                }
-                const f = raw.split("\t")
-                root.applyState(
-                    f[0] || "", f[1] || "", f[2] || "",
-                    (Number(f[3]) || 0) / 1000000,
-                    f[4] || "Stopped",
-                    (Number(f[5]) || 0) / 1000000,
-                    f[6] || "", f[7] || "")
-            }
-        }
-    }
-
-    Process {
-        id: volPoll
-        command: ["playerctl", "volume"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const v = Number(this.text.trim())
-                if (this.text.trim().length && !isNaN(v) && Date.now() - root.lastVolAt > 700) root.volume = Math.max(0, Math.min(1, v))
-            }
-        }
-    }
-
-    // shuffle and repeat are read from the player, so the buttons show its real state
-    Process {
-        id: shufflePoll
-        command: ["playerctl", "shuffle"]
-        stdout: StdioCollector {
-            onStreamFinished: if (Date.now() - root.lastModeAt > 700) root.shuffle = this.text.trim() === "On"
-        }
-    }
-
-    Process {
-        id: loopPoll
-        command: ["playerctl", "loop"]
-        stdout: StdioCollector {
-            onStreamFinished: if (Date.now() - root.lastModeAt > 700) root.loopMode = this.text.trim() || "None"
-        }
-    }
-
     Timer {
-        interval: 1000
+        interval: 700
         running: root.opened
         repeat: true
         triggeredOnStart: true
-        onTriggered: {
-            if (!poll.running) poll.running = true
-            if (!volPoll.running) volPoll.running = true
-            if (!shufflePoll.running) shufflePoll.running = true
-            if (!loopPoll.running) loopPoll.running = true
-        }
-    }
-
-    Timer {
-        id: pollSoon
-        interval: 350
-        onTriggered: if (!poll.running) poll.running = true
+        onTriggered: root.syncPlayerState()
     }
 
     FrameAnimation {
         running: root.opened && root.playing && !root.seeking
         onTriggered: {
-            if (root.duration > 0)
-                root.position = Math.min(root.duration, root.position + frameTime)
+            const p = root.activePlayer
+            if (!p) return
+            p.positionChanged()
+            root.position = Math.max(0, p.position)
         }
     }
 

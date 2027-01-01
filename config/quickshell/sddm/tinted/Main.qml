@@ -18,10 +18,7 @@ Rectangle {
         windowShape = rest[Math.floor(Math.random() * rest.length)]
     }
     Timer { interval: 3000; repeat: true; running: true; onTriggered: root.shuffle() }
-    property string user: userModel.lastUser      // who is logging in
-    property bool picking: false                  // user list open
-    function choose(name) { user = name; picking = false; failed = false; password.text = ""; password.forceActiveFocus() }
-    function login() { sddm.login(user, password.text, session) }
+    function login() { sddm.login(userModel.lastUser, password.text, session) }
     Timer { interval: 1000; running: true; repeat: true; onTriggered: root.now = new Date() }
     Connections {
         target: sddm
@@ -80,53 +77,6 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: index === root.session; text: model.name; color: config.fg
                         font.family: config.fontFamily; font.pixelSize: 14 * root.u; rightPadding: 6
-                    }
-                }
-            }
-        }
-        MouseArea { anchors.fill: parent; enabled: root.picking; onClicked: root.picking = false }
-        Rectangle {             // user: top left, same pill as the others
-            id: userPill
-            x: 36 * root.u; y: 36 * root.u
-            width: userRow.width + 24 * root.u; height: 54 * root.u; radius: height / 2; color: config.surface
-            Row {
-                id: userRow
-                anchors.centerIn: parent; spacing: 8 * root.u
-                IconButton {
-                    ink: config.fg; tip: config.surface; name: "Switch user"; below: true
-                    path: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8z M4 20c1-4 4-6 8-6s7 2 8 6"
-                    onTapped: root.picking = !root.picking
-                }
-                Text {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: root.user || "Choose user"; color: config.fg; rightPadding: 6
-                    font.family: config.fontFamily; font.pixelSize: 14 * root.u
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.picking = !root.picking }
-                }
-            }
-        }
-        Rectangle {             // the other accounts
-            anchors { left: userPill.left; top: userPill.bottom; topMargin: 8 * root.u }
-            width: Math.max(userPill.width, 200 * root.u); height: users.height + 16 * root.u
-            radius: 27 * root.u; color: config.surface
-            visible: opacity > 0; opacity: root.picking ? 1 : 0
-            Behavior on opacity { NumberAnimation { duration: 160 } }
-            Column {
-                id: users
-                x: 8 * root.u; y: 8 * root.u; width: parent.width - 16 * root.u; spacing: 2
-                Repeater {
-                    model: userModel
-                    Rectangle {
-                        required property string name
-                        width: users.width; height: 40 * root.u; radius: height / 2
-                        color: over.containsMouse || name === root.user ? "#26808080" : "transparent"
-                        Text {
-                            x: 16 * root.u; anchors.verticalCenter: parent.verticalCenter
-                            text: parent.name; color: config.fg
-                            font.family: config.fontFamily; font.pixelSize: 14 * root.u
-                            font.weight: parent.name === root.user ? Font.DemiBold : Font.Normal
-                        }
-                        MouseArea { id: over; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.choose(parent.name) }
                     }
                 }
             }

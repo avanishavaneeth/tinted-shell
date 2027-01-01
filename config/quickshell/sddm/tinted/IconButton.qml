@@ -8,7 +8,6 @@ Item {
     property string name
     property color ink: "white"
     property color tip: "black"
-    property bool below: false      // show the name under the button (for buttons at the top)
     signal tapped()
     width: 40; height: 40
     MShape {
@@ -29,7 +28,7 @@ Item {
     }
     Rectangle {
         anchors.horizontalCenter: parent.horizontalCenter
-        y: b.below ? b.height + 14 : -height - 14
+        y: -height - 14
         width: label.implicitWidth + 20; height: 28; radius: 14
         color: b.tip
         opacity: area.containsMouse ? 1 : 0

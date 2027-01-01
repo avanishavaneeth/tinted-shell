@@ -42,5 +42,27 @@
     "screen": "eDP-1",
     "variant": 0,
     "src": ""
+  },
+  {
+    "id": "mycyolg262",
+    "type": "photo",
+    "x": 324,
+    "y": 0,
+    "w": 240,
+    "h": 240,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
+  },
+  {
+    "id": "myd2hh05563",
+    "type": "media",
+    "x": 507,
+    "y": 600,
+    "w": 400,
+    "h": 168,
+    "screen": "eDP-1",
+    "variant": 0,
+    "src": ""
   }
 ]

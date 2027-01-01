@@ -1,7 +1,7 @@
 // ClockDrawer.qml - a Quickshell drawer with calendar + reminders, music + lyrics, clock + timer,
 // screen time, profile dashboard and a Hyprland workspace overview.
 //
-// Needs:   quickshell, playerctl, cava, wpctl (PipeWire), brightnessctl, nmcli, bluetoothctl,
+// Needs:   quickshell, cava, wpctl (PipeWire), brightnessctl, nmcli, bluetoothctl,
 //          rfkill, powerprofilesctl, hyprsunset, notify-send, paplay, python3
 // Helpers: scripts/sysinfo.py, scripts/devices.py, scripts/lyrics.py, scripts/screen-time.py, cava.conf
 // Singletons expected from your shell: Colors, Appearance, ShellState
@@ -11,6 +11,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Services.Mpris
 import Quickshell.Widgets
 import QtQuick
 import QtQuick.Controls
@@ -65,8 +66,10 @@ Scope {
     readonly property int barEdgeOffset: BarSettings.slide ? 0 : 72   // Pop docks the drawer to the edge
     readonly property bool clock24h: Preferences.clock24h
     property bool showSeconds: true        // persisted
-    property bool shuffleOn: false
-    property string loopMode: "None"
+    readonly property bool shuffleOn: activePlayer !== null && activePlayer.shuffle === true
+    readonly property string loopMode: !activePlayer ? "None"
+        : activePlayer.loopState === MprisLoopState.Track ? "Track"
+        : activePlayer.loopState === MprisLoopState.Playlist ? "Playlist" : "None"
     property var clockStyleNames: ["Minimal", "Numbers", "Roman", "Kanji"]
     readonly property bool jp: clockStyle === 3   // kanji dot on: dates, clock and titles switch to Japanese
     property real planeOx: 0
@@ -110,18 +113,43 @@ Scope {
     property date shownMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1)
     property date selectedDate: new Date()
 
-    property string trackTitle: "Nothing playing"
-    property string trackArtist: "Open your music player"
-    property string artUrl: ""
-    property string playbackStatus: "Stopped"
+    // Keep the drawer, standalone player and bar on the same active MPRIS player.
+    readonly property var activePlayer: {
+        const players = Mpris.players.values
+        for (let i = 0; i < players.length; i++)
+            if (players[i] && players[i].isPlaying) return players[i]
+        return players.length ? players[0] : null
+    }
+    readonly property string trackTitle: activePlayer && activePlayer.trackTitle
+        ? String(activePlayer.trackTitle) : "Nothing playing"
+    readonly property string trackArtist: activePlayer && activePlayer.trackArtist
+        ? String(activePlayer.trackArtist) : "Open your music player"
+    readonly property string artUrl: activePlayer ? String(activePlayer.trackArtUrl || "") : ""
+    readonly property string playbackStatus: !activePlayer ? "Stopped"
+        : activePlayer.playbackState === MprisPlaybackState.Playing ? "Playing"
+        : activePlayer.playbackState === MprisPlaybackState.Paused ? "Paused" : "Stopped"
+    readonly property real trackDuration: activePlayer && activePlayer.lengthSupported
+        ? Math.max(0, activePlayer.length) : 0
+    readonly property string mediaTrackKey: activePlayer
+        ? String(activePlayer.dbusName) + "|" + String(activePlayer.uniqueId) + "|" + trackTitle + "|" + trackArtist : ""
+    readonly property string lyricsTrackKey: mediaTrackKey + "|" + trackTitle + "|" + trackArtist
+    onMediaTrackKeyChanged: {
+        if (activePlayer) activePlayer.positionChanged()
+        trackPosition = activePlayer ? Math.max(0, activePlayer.position) : 0
+    }
+    onLyricsTrackKeyChanged: {
+        if (lyricsTrackKey !== lyricsKey) {
+            lyricsKey = lyricsTrackKey
+            fetchLyrics()
+        }
+    }
 
     // cava: raw targets come from the process, smoothed values are what gets drawn.
     property var cavaTarget: []
     property var cavaSmooth: []
 
-    // Playback position is advanced locally every frame and re-synced from playerctl.
+    // Playback position is read from the active MPRIS player.
     property real trackPosition: 0
-    property real trackDuration: 0
     property bool seekInProgress: false
     property double lastSeekAt: 0
 
@@ -2148,15 +2176,26 @@ Scope {
     }
 
     function toggleShuffle() {
-        shuffleOn = !shuffleOn
-        shuffleSet.command = ["playerctl", "shuffle", shuffleOn ? "On" : "Off"]
-        shuffleSet.running = true
+        const p = activePlayer
+        if (p && p.canControl && p.shuffleSupported) p.shuffle = !p.shuffle
     }
 
     function cycleLoop() {
-        loopMode = loopMode === "None" ? "Playlist" : (loopMode === "Playlist" ? "Track" : "None")
-        loopSet.command = ["playerctl", "loop", loopMode]
-        loopSet.running = true
+        const p = activePlayer
+        if (!p || !p.canControl || !p.loopSupported) return
+        p.loopState = p.loopState === MprisLoopState.None ? MprisLoopState.Track
+            : p.loopState === MprisLoopState.Track ? MprisLoopState.Playlist : MprisLoopState.None
+    }
+
+    function togglePlayback() {
+        if (activePlayer && activePlayer.canTogglePlaying) activePlayer.togglePlaying()
+    }
+
+    function skipTrack(direction) {
+        const p = activePlayer
+        if (!p) return
+        if (direction < 0 && p.canGoPrevious) p.previous()
+        else if (direction > 0 && p.canGoNext) p.next()
     }
 
     function timerText(seconds) {
@@ -2440,13 +2479,10 @@ Scope {
         if (trackDuration <= 0)
             return
 
+        const p = activePlayer
+        if (!p || !p.canSeek || !p.positionSupported) return
         lastSeekAt = Date.now()
-        seekCommand.command = [
-            "playerctl",
-            "position",
-            String(Math.max(0, Math.min(trackDuration, trackPosition)))
-        ]
-        seekCommand.running = true
+        p.position = Math.max(0, Math.min(trackDuration, trackPosition))
     }
 
     function appIcon(appId) {
@@ -2510,8 +2546,6 @@ Scope {
         windowVisible = true
         opened = true
         updateClock()
-        metadata.running = true
-        playback.running = true
         if (page === 0) waveAnim.restart()
         if (page === 6) { seedWorkspaces(); wsWaveAnim.restart() }
         if (page === 5) Weather.refreshIfStale()
@@ -2839,8 +2873,11 @@ Scope {
     FrameAnimation {
         running: root.playerVisible && root.playbackStatus === "Playing" && !root.seekInProgress
         onTriggered: {
+            const p = root.activePlayer
+            if (!p) return
+            p.positionChanged()
             if (root.trackDuration > 0)
-                root.trackPosition = Math.min(root.trackDuration, root.trackPosition + frameTime)
+                root.trackPosition = Math.max(0, Math.min(root.trackDuration, p.position))
         }
     }
 
@@ -2958,116 +2995,24 @@ Scope {
         triggeredOnStart: true
         onTriggered: {
             root.now = new Date()
-            if (root.opened && !metadata.running) metadata.running = true
-            if (root.opened && !playback.running) playback.running = true
         }
     }
 
-    Process {
-        id: metadata
-        command: ["playerctl", "metadata", "--format", "{{title}}|{{artist}}|{{mpris:artUrl}}|{{mpris:length}}"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const fields = this.text.trim().split("|")
-                const newTitle = fields[0] || "Nothing playing"
-                const durationMicroseconds = Number(fields[3] || 0)
-
-                if (newTitle !== root.trackTitle)
-                    root.trackPosition = 0
-
-                root.trackTitle = newTitle
-                root.trackArtist = fields[1] || "Open your music player"
-                root.artUrl = fields[2] || ""
-                root.trackDuration = Number.isFinite(durationMicroseconds)
-                    ? durationMicroseconds / 1000000
-                    : 0
-
-                const lyricsKey = root.trackTitle + "|" + root.trackArtist
-                if (lyricsKey !== root.lyricsKey) {
-                    root.lyricsKey = lyricsKey
-                    root.fetchLyrics()
-                }
-            }
-        }
-    }
-
-    Process {
-        id: playback
-        command: ["playerctl", "status"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root.playbackStatus = this.text.trim() || "Stopped"
-        }
-    }
-
-    Process { id: playPause; command: ["playerctl", "play-pause"] }
-    Process { id: previousTrack; command: ["playerctl", "previous"] }
-    Process { id: nextTrack; command: ["playerctl", "next"] }
-    Process { id: shuffleSet; running: false }
-    Process { id: loopSet; running: false }
-    Process {
-        id: shuffleQuery
-        command: ["playerctl", "shuffle"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: root.shuffleOn = this.text.trim() === "On"
-        }
-    }
-    Process {
-        id: loopQuery
-        command: ["playerctl", "loop"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const v = this.text.trim()
-                if (v === "None" || v === "Track" || v === "Playlist") root.loopMode = v
-            }
-        }
-    }
+    // MPRIS position is read directly; no competing CLI poll or race.
     Timer {
-        interval: 2500
-        running: root.playerVisible
+        interval: 850
+        running: root.playerVisible && root.playbackStatus !== "Playing"
         repeat: true
         triggeredOnStart: true
         onTriggered: {
-            if (!shuffleQuery.running) shuffleQuery.running = true
-            if (!loopQuery.running) loopQuery.running = true
-        }
-    }
-
-    Process {
-        id: positionQuery
-        command: ["playerctl", "position"]
-        running: false
-        stdout: StdioCollector {
-            onStreamFinished: {
-                const position = Number(this.text.trim())
-                if (!Number.isFinite(position) || root.seekInProgress)
-                    return
-                if (Date.now() - root.lastSeekAt < 700)
-                    return
-                // Only snap when the local clock has drifted, otherwise keep it perfectly smooth.
-                if (Math.abs(position - root.trackPosition) > 0.25 || root.playbackStatus !== "Playing")
-                    root.trackPosition = position
+            const p = root.activePlayer
+            if (!p) {
+                if (!root.seekInProgress) root.trackPosition = 0
+                return
             }
-        }
-    }
-
-    Process {
-        id: seekCommand
-        command: ["playerctl", "position", "0"]
-        running: false
-    }
-
-    Timer {
-        interval: 1000
-        running: root.playerVisible
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
-            if (!root.seekInProgress && !positionQuery.running)
-                positionQuery.running = true
+            p.positionChanged()
+            if (!root.seekInProgress && Date.now() - root.lastSeekAt > 700)
+                root.trackPosition = Math.max(0, p.position)
         }
     }
 
@@ -3493,8 +3438,7 @@ Scope {
                     if (root.page === 2 && root.clockMode === "timer") {
                         root.toggleTimer()
                     } else if (root.page === 1 || root.page === 4) {
-                        playPause.running = true
-                        root.playbackStatus = root.playbackStatus === "Playing" ? "Paused" : "Playing"
+                        root.togglePlayback()
                     } else {
                         return
                     }
@@ -5184,7 +5128,7 @@ Scope {
                                     IconButton {
                                         glyph: "󰒮"
                                         tint: Colors.fg
-                                        onClicked: previousTrack.running = true
+                                        onClicked: root.skipTrack(-1)
                                     }
                                     IconButton {
                                         glyph: "󰐊"
@@ -5192,15 +5136,13 @@ Scope {
                                         showAlt: root.playbackStatus === "Playing"
                                         tint: Colors.wallAccent
                                         onClicked: {
-                                            playPause.running = true
-                                            // Feel instant; playerctl status catches up on the next tick.
-                                            root.playbackStatus = root.playbackStatus === "Playing" ? "Paused" : "Playing"
+                                            root.togglePlayback()
                                         }
                                     }
                                     IconButton {
                                         glyph: "󰒭"
                                         tint: Colors.fg
-                                        onClicked: nextTrack.running = true
+                                        onClicked: root.skipTrack(1)
                                     }
                                     IconButton {
                                         anchors.verticalCenter: parent.verticalCenter
@@ -7350,7 +7292,7 @@ Scope {
                                             glyph: "󰒮"
                                             size: 22
                                             tint: Colors.fg
-                                            onClicked: previousTrack.running = true
+                                            onClicked: root.skipTrack(-1)
                                         }
                                         G2Rect {
                                             width: 46
@@ -7366,8 +7308,7 @@ Scope {
                                                 showAlt: root.playbackStatus === "Playing"
                                                 tint: Colors.bg
                                                 onClicked: {
-                                                    playPause.running = true
-                                                    root.playbackStatus = root.playbackStatus === "Playing" ? "Paused" : "Playing"
+                                                    root.togglePlayback()
                                                 }
                                             }
                                         }
@@ -7376,7 +7317,7 @@ Scope {
                                             glyph: "󰒭"
                                             size: 22
                                             tint: Colors.fg
-                                            onClicked: nextTrack.running = true
+                                            onClicked: root.skipTrack(1)
                                         }
                                     }
                                 }
