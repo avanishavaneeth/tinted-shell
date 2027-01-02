@@ -3,7 +3,7 @@
     "mode": "accent"
   },
   "_comment": "mode: custom = use 'colors'; wallpaper = follow Matugen except keys in 'pinned'. Easiest to change with scripts/themectl.py.",
-  "mode": "custom",
+  "mode": "wallpaper",
   "preset": "tokyo-night",
   "pinned": [],
   "colors": {
