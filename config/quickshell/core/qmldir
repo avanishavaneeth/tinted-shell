@@ -19,3 +19,4 @@ singleton Theme Theme.qml
 PanelFlag PanelFlag.qml
 singleton CaffeineState CaffeineState.qml
 singleton AppIcons AppIcons.qml
+singleton WebAddress WebAddress.qml

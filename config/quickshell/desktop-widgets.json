@@ -6,7 +6,7 @@
     "y": 578,
     "w": 420,
     "h": 190,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   },
@@ -17,7 +17,7 @@
     "y": 4,
     "w": 304,
     "h": 336,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   },
@@ -28,7 +28,7 @@
     "y": 528,
     "w": 240,
     "h": 240,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   },
@@ -39,7 +39,7 @@
     "y": 0,
     "w": 240,
     "h": 240,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   },
@@ -50,7 +50,7 @@
     "y": 0,
     "w": 240,
     "h": 240,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   },
@@ -61,7 +61,7 @@
     "y": 600,
     "w": 400,
     "h": 168,
-    "screen": "eDP-1",
+    "screen": "",
     "variant": 0,
     "src": ""
   }

@@ -105,7 +105,8 @@ def tools(q):
     ipc = lambda *a: ["qs", "ipc", "call", *a]
     all_tools = [
         ("Screenshot area", ipc("screenshot", "region")), ("Screenshot screen", ipc("screenshot", "fullscreen")),
-        ("Voice note", ipc("recorder", "toggle")), ("Caffeine", ipc("caffeine", "toggle")),
+        ("Voice note", ipc("recorder", "toggle")),
+        ("Sound clip", ipc("recorder", "sound")), ("Screen clip", ipc("recorder", "clip")), ("Caffeine", ipc("caffeine", "toggle")),
         ("Notifications", ipc("notifications", "open")), ("Clipboard panel", ipc("clipboard", "open")),
         ("Lock screen", ipc("lock", "lock")),
     ]

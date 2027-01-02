@@ -381,6 +381,7 @@ shim-x64
 showtime
 skanpage
 slurp
+wf-recorder
 smartmontools
 snapshot
 socat

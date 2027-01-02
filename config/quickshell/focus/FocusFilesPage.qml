@@ -32,7 +32,7 @@ Item {
         if (m && bangs[m[1].toLowerCase()]) return bangs[m[1].toLowerCase()] + encodeURIComponent(m[2])
         return "https://duckduckgo.com/?q=" + encodeURIComponent(text)
     }
-    function web() { if (q !== "") Quickshell.execDetached(["xdg-open", webUrl(q)]) }
+    function web() { if (q !== "") Quickshell.execDetached(["xdg-open", WebAddress.url(q) || webUrl(q)]) }
 
     // ---- file tree ------------------------------------------------------------------
     ListModel { id: tree }
@@ -81,47 +81,15 @@ Item {
         }
     }
     function openItem(it) {
-        if (it.dir) {
-            view = "browse"
-            folder = it.path
-            field.text = ""
-            load()
-            return
-        }
-        // Focus Hub always opens through Obsidian (focusctl prepares a vault link / note).
-        // Outside the hub, open-file.sh routes by type: nvim for code, LibreOffice for office, PDF reader for PDFs.
-        FocusState.run(["open", it.path], d => {
-            if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open"
-            else Quickshell.execDetached(["qs", "ipc", "call", "focushub", "close"])
-        })
+        if (it.dir) { view = "browse"; folder = it.path; field.text = ""; load() }
+        else FocusState.run(["open", it.path], d => { if (!d || !d.ok) page.error = d && d.error ? d.error : "Could not open"
+            else Quickshell.execDetached(["qs", "ipc", "call", "focushub", "close"]) })   // don't cover the opened file
     }
     onActiveChanged: if (active) { load(); Qt.callLater(() => field.forceActiveFocus()) }
     onViewChanged: if (active && q === "") load()
     onInTextChanged: if (q !== "") load()
     Timer { id: debounce; interval: 260; onTriggered: page.load() }
 
-    // Map file/folder → SVG icon name (assets/icons/). No Nerd Font glyphs —
-    // those were rendering as the broken "swiggy" symbols on some systems.
-    function iconName(it) {
-        if (it.dir) return it.open ? "folder-open" : "folder"
-        const e = (it.ext || "").toLowerCase()
-        if (e === "pdf") return "file-pdf"
-        if (e === "md" || e === "txt" || e === "org" || e === "canvas" || e === "rst") return "file-text"
-        if (e === "png" || e === "jpg" || e === "jpeg" || e === "webp" || e === "svg" || e === "gif") return "image"
-        if (e === "zip" || e === "gz" || e === "xz" || e === "tar" || e === "7z") return "archive"
-        if (e === "py" || e === "js" || e === "ts" || e === "qml" || e === "rs" || e === "go" ||
-            e === "lua" || e === "c" || e === "cpp" || e === "h" || e === "java") return "code"
-        return "file"
-    }
-    function iconColor(it) {
-        if (it.dir) return Look.accent
-        const e = (it.ext || "").toLowerCase()
-        if (e === "pdf") return Theme.cDanger || "#e06c75"
-        if (e === "md" || e === "txt" || e === "org" || e === "canvas") return Look.accent
-        if (e === "png" || e === "jpg" || e === "jpeg" || e === "webp" || e === "svg" || e === "gif") return "#61afef"
-        if (e === "py" || e === "js" || e === "ts" || e === "qml" || e === "rs") return "#98c379"
-        return Look.inkDim
-    }
     function size(b) {
         if (b < 1024) return b + " B"
         if (b < 1048576) return Math.round(b / 1024) + " KB"
@@ -160,8 +128,8 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             color: Look.ink; font.family: Appearance.font; font.pixelSize: 15; clip: true
             onTextChanged: debounce.restart()
-            Keys.onReturnPressed: event => { if (event.modifiers & Qt.ControlModifier) page.web(); else if (page.items.length > 0 && page.q !== "") page.openItem(page.items[0]); else page.web() }
-            Keys.onEnterPressed: event => { if (page.items.length > 0 && page.q !== "") page.openItem(page.items[0]); else page.web() }
+            Keys.onReturnPressed: event => { if (event.modifiers & Qt.ControlModifier) page.web(); else if (page.items.length > 0 && page.q !== "" && WebAddress.url(page.q) === "") page.openItem(page.items[0]); else page.web() }
+            Keys.onEnterPressed: event => { if (page.items.length > 0 && page.q !== "" && WebAddress.url(page.q) === "") page.openItem(page.items[0]); else page.web() }
             Text {
                 visible: field.text === ""
                 text: "Search your files or the web"
@@ -177,60 +145,27 @@ Item {
         }
     }
 
-    // ---- view switch + location (breadcrumbs-style) --------------------------------------
+    // ---- view switch + location ----------------------------------------------------------
     Row {
         id: tabs
         anchors.top: bar.bottom; anchors.topMargin: 14
         spacing: 8
-        FocusButton {
-            label: "Recent"; size: 32
-            selected: page.view === "recent" && page.q === ""
-            onClicked: { page.view = "recent"; field.text = ""; page.load() }
-        }
-        FocusButton {
-            label: "Browse"; size: 32
-            selected: page.view === "browse" && page.q === ""
-            onClicked: { page.view = "browse"; field.text = ""; page.load() }
-        }
+        FocusButton { label: "Recent"; size: 32; selected: page.view === "recent" && page.q === ""; onClicked: { page.view = "recent"; field.text = "" } }
+        FocusButton { label: "Browse"; size: 32; selected: page.view === "browse" && page.q === ""; onClicked: { page.view = "browse"; field.text = ""; page.load() } }
         FocusButton {
             visible: page.view === "browse" && page.q === "" && page.parentFolder !== ""
-            glyph: "󰁍"; size: 32
-            onClicked: { page.folder = page.parentFolder; page.load() }
-        }
-        // Current path chip
-        Rectangle {
-            visible: page.view === "browse" && page.q === "" && page.folder !== ""
-            height: 32; radius: 16
-            color: Look.tonal
-            width: Math.min(pathLabel.implicitWidth + 24, 280)
-            Text {
-                id: pathLabel
-                anchors.centerIn: parent
-                width: parent.width - 20
-                elide: Text.ElideLeft
-                horizontalAlignment: Text.AlignHCenter
-                text: page.folder.replace(Quickshell.env("HOME") || "", "~")
-                color: Look.inkDim
-                font.family: Appearance.font; font.pixelSize: 11
-            }
-            MouseArea {
-                anchors.fill: parent
-                onClicked: {
-                    // jump to parent if possible
-                    if (page.parentFolder) { page.folder = page.parentFolder; page.load() }
-                }
-            }
+            glyph: "󰁍"; size: 32; onClicked: { page.folder = page.parentFolder; page.load() }
         }
     }
     Text {
         anchors.verticalCenter: tabs.verticalCenter
         anchors.right: parent.right
-        width: Math.max(80, parent.width - tabs.width - 24)
+        width: parent.width - tabs.width - 20
         horizontalAlignment: Text.AlignRight
         elide: Text.ElideLeft
         clip: true
-        text: page.q !== "" ? (page.searching ? "Searching…" : page.items.length + " found")
-              : (page.view === "browse" ? "" : "Latest changes in your documents")
+        text: page.q !== "" ? (page.searching ? "Searching..." : page.items.length + " found")
+              : (page.view === "browse" ? page.folder.replace(Quickshell.env("HOME"), "~") : "Latest changes in your documents")
         color: Look.inkFaint
         font.family: Appearance.font; font.pixelSize: 11
     }
@@ -280,10 +215,10 @@ Item {
                 color: ma.containsMouse ? Look.tonal : "transparent"
                 LineIcon {
                     id: ic
-                    x: 6; anchors.verticalCenter: parent.verticalCenter
-                    name: page.iconName(row.model)
-                    color: page.iconColor(row.model)
-                    size: 18
+                    x: 6; anchors.verticalCenter: parent.verticalCenter; size: 17
+                    name: row.model.dir ? (row.model.open ? "ui/folder-open" : "folder")
+                        : ["png", "jpg", "jpeg", "webp", "svg", "gif"].indexOf(row.model.ext) >= 0 ? "ui/image" : "ui/file"
+                    color: row.model.dir ? Look.accent : Look.inkDim
                 }
                 Column {
                     anchors.left: ic.right; anchors.leftMargin: 10

@@ -136,13 +136,13 @@ fedora_prep() {
     sudo dnf copr enable -y "$c" || return 1; done
 }
 
-RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww"
+RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp wf-recorder neovim awww"
 case " $ID ${ID_LIKE:-} " in
   *" opensuse-tumbleweed "*)
     PREP="sudo zypper --non-interactive refresh"
     add() { sudo zypper --non-interactive install "$@"; }
     BUILD="cmake ninja gcc-c++ git pkgconf-pkg-config qt6-base-devel qt6-base-private-devel qt6-declarative-devel qt6-declarative-private-devel qt6-shadertools-devel qt6-wayland-devel spirv-tools cli11-devel wayland-devel wayland-protocols-devel libdrm-devel libgbm-devel vulkan-devel jemalloc-devel pipewire-devel pam-devel polkit-devel glib2-devel libxcb-devel"
-    RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
+    RUN="fish hyprland hypridle hyprlock matugen rofi kitty cava btop playerctl brightnessctl cliphist grim slurp wf-recorder neovim awww SwayOSD kvantum-qt6 qt5ct qt6ct"
     EXTRA="flatpak NetworkManager bluez pipewire wireplumber wl-clipboard tesseract-ocr libnotify-tools nautilus ffmpeg ImageMagick jq curl xdg-utils zenity upower qt6-webengine-imports qt6-declarative-imports" ;;
   *" fedora "*)
     PREP=fedora_prep
@@ -174,7 +174,7 @@ case " $ID ${ID_LIKE:-} " in
     PREP=gentoo_prep
     add() { sudo emerge --noreplace --ask=n "$@"; }
     BUILD="dev-build/cmake dev-build/ninja dev-vcs/git virtual/pkgconfig dev-qt/qtbase dev-qt/qtdeclarative dev-qt/qtshadertools dev-qt/qtwayland dev-qt/qtsvg dev-qt/qtwebengine dev-util/spirv-tools dev-cpp/cli11 dev-libs/wayland dev-libs/wayland-protocols x11-libs/libdrm media-libs/mesa dev-util/vulkan-headers dev-libs/jemalloc media-video/pipewire sys-libs/pam sys-auth/polkit dev-libs/glib x11-libs/libxcb"
-    RUN="app-shells/fish gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp app-editors/neovim"
+    RUN="app-shells/fish gui-wm/hyprland gui-apps/hypridle gui-apps/hyprlock x11-terms/kitty x11-misc/rofi gui-apps/matugen gui-apps/awww media-sound/cava gui-apps/swayosd sys-process/btop media-sound/playerctl app-misc/brightnessctl app-misc/cliphist gui-apps/grim gui-apps/slurp gui-apps/wf-recorder app-editors/neovim"
     EXTRA="sys-apps/flatpak net-misc/networkmanager net-wireless/bluez gui-apps/wl-clipboard app-text/tesseract x11-libs/libnotify media-video/ffmpeg media-gfx/imagemagick app-misc/jq net-misc/curl" ;;
   *) echo "Unsupported distro: $ID (openSUSE needs Tumbleweed)"; exit 1 ;;
 esac

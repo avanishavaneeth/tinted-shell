@@ -89,7 +89,7 @@ Scope {
         if (m && bangs[m[1].toLowerCase()]) return bangs[m[1].toLowerCase()] + encodeURIComponent(m[2])
         return "https://duckduckgo.com/?q=" + encodeURIComponent(q.trim())
     }
-    readonly property bool looksLikeUrl: /^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(query.trim())
+    readonly property bool looksLikeUrl: WebAddress.url(query) !== ""
 
     readonly property var results: {
         const apps = matches(query)
@@ -114,7 +114,7 @@ Scope {
         if (q === "") return
         // Never render web results inside Quickshell; hand the URL to the system browser.
         close()
-        const url = looksLikeUrl ? (/^https?:/.test(q) ? q : "https://" + q) : searchUrl(q)
+        const url = WebAddress.url(q) || searchUrl(q)
         Quickshell.execDetached(["xdg-open", url])
     }
 
@@ -239,6 +239,10 @@ Scope {
                             text: "Search apps or the web"
                             color: Look.inkFaint
                             font: field.font
+                        }
+                        MouseArea {
+                            anchors.fill: parent; acceptedButtons: Qt.RightButton; cursorShape: Qt.IBeamCursor
+                            onClicked: field.paste()
                         }
                         Keys.onEscapePressed: root.close()
                         Keys.onReturnPressed: root.webShown ? root.openWeb(root.webSelected) : root.activate(root.selected)

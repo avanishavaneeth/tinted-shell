@@ -51,11 +51,11 @@ Scope {
     readonly property string scriptMode: fallback ? "commands"
         : ["apps", "calc", "web", "wallpapers"].indexOf(mode.key) >= 0 ? "" : mode.key
     readonly property var webHit: term.trim() === "" ? []
-        : [{ name: "Search the web for \u201c" + term.trim() + "\u201d", desc: "", kind: "web", arg: "" }]
+        : [{ name: WebAddress.url(term) !== "" ? "Open " + WebAddress.url(term) : "Search the web for \u201c" + term.trim() + "\u201d", desc: "", kind: "web", arg: "" }]
     readonly property var results: mode.key === "calc" ? []
         : mode.key === "web" ? webHit
         : mode.key === "wallpapers" ? [{ name: "Open wallpaper picker", desc: "", kind: "exec", arg: ["qs", "ipc", "call", "wallpaper", "toggle"] }]
-        : mode.key === "apps" ? (fallback ? found : appHits).concat(webHit)
+        : mode.key === "apps" ? (WebAddress.url(term) !== "" ? webHit.concat(appHits) : (fallback ? found : appHits).concat(webHit))
         : found
     // long lists arrive 200 at a time; scrolling to the end asks for more
     property int limit: 200
@@ -182,7 +182,7 @@ Scope {
             return
         }
         opened = false
-        Quickshell.execDetached(["xdg-open", "https://duckduckgo.com/?q=" + encodeURIComponent(q)])
+        Quickshell.execDetached(["xdg-open", WebAddress.url(q) || "https://duckduckgo.com/?q=" + encodeURIComponent(q)])
     }
     function closeBrowser() {
         browserOpen = false
@@ -306,6 +306,10 @@ Scope {
                 font.family: M3.font; font.pixelSize: 16
                 text: root.query
                 onTextEdited: root.query = text
+                MouseArea {   // right click pastes; Ctrl+V works too
+                    anchors.fill: parent; acceptedButtons: Qt.RightButton; cursorShape: Qt.IBeamCursor
+                    onClicked: { input.paste(); root.query = input.text }
+                }
                 Text {          // says which section is open, since the buttons are icons only
                     anchors.verticalCenter: parent.verticalCenter
                     visible: root.term === ""

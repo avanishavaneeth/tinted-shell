@@ -56,7 +56,7 @@ Item {
     // ---- ring ----------------------------------------------------------------------
     Item {
         id: ringBox
-        width: 264; height: 264
+        width: page.custom ? 220 : 264; height: width
         opacity: page._e(0.15)
         scale: 0.88 + 0.12 * page._e(0.15)
         anchors.horizontalCenter: parent.horizontalCenter
@@ -189,6 +189,14 @@ Item {
         }
     }
 
+    FocusButton {
+        anchors.top: labelBox.bottom; anchors.topMargin: 10
+        anchors.horizontalCenter: parent.horizontalCenter
+        visible: page.custom
+        size: 30; label: "Auto-start next"; selected: fs.autoNext
+        onClicked: fs.toggleAuto()
+    }
+
     // ---- today at a glance ---------------------------------------------------------
     Row {
         anchors.bottom: parent.bottom
@@ -233,9 +241,10 @@ Item {
 
         Repeater {
             model: fs.flow ? [] : [
-                { key: "focus", title: "Focus",       step: 5 },
+                { key: "focus", title: "Focus",       step: 1 },
                 { key: "short", title: "Short break", step: 1 },
-                { key: "long",  title: "Long break",  step: 5 }
+                { key: "long",  title: "Long break",  step: 1 },
+                { key: "every", title: "Rounds",      step: 1 }
             ]
             delegate: Row {
                 required property var modelData
@@ -245,10 +254,16 @@ Item {
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
-                    Text {
+                    TextInput {   // click the number to type a value
                         anchors.horizontalCenter: parent.horizontalCenter
-                        text: (modelData.key === "focus" ? fs.focusMin : (modelData.key === "short" ? fs.shortMin : fs.longMin)) + " min"
+                        readonly property int value: modelData.key === "focus" ? fs.focusMin : modelData.key === "short" ? fs.shortMin
+                                                   : modelData.key === "long" ? fs.longMin : fs.every
+                        text: String(value)
+                        readOnly: fs.running; selectByMouse: true; inputMethodHints: Qt.ImhDigitsOnly
+                        validator: IntValidator { bottom: 1; top: 180 }
                         color: Look.ink; font.family: Appearance.font; font.pixelSize: 14
+                        onActiveFocusChanged: if (activeFocus) selectAll()
+                        onEditingFinished: { fs.setValue(modelData.key, text); text = Qt.binding(() => String(value)); focus = false }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter

@@ -73,7 +73,9 @@ Scope {
             { t: "Screenshot a region",   cmd: ipc("screenshot", "region") },
             { t: "Screenshot the screen", cmd: ipc("screenshot", "fullscreen") },
             { t: "OBS Studio",            cmd: ["sh", "-c", "command -v obs >/dev/null && exec obs || exec flatpak run com.obsproject.Studio"] },
-            { t: "Voice recording",       cmd: ipc("recorder", "toggle") } ] },
+            { t: "Voice recording",       cmd: ipc("recorder", "toggle") },
+            { t: "Sound clip",            cmd: ipc("recorder", "sound") },
+            { t: "Screen clip (30 s)",    cmd: ipc("recorder", "clip") } ] },
         { label: "Settings", icon: "settings", subs: [
             { t: "All settings",          cmd: ipc("settings", "toggle") },
             { t: "Appearance",            cmd: ipc("settings", "page", "appearance") },

@@ -82,6 +82,35 @@ Singleton {
         }
     }
 
+    // ---- saved timer settings ---------------------------------------------------------
+    FileView {
+        id: saved
+        path: root.dir + "/timer.json"
+        printErrors: false
+        onLoaded: {
+            try {
+                const d = JSON.parse(text())
+                for (const k of ["preset", "focusMin", "shortMin", "longMin", "every", "flow", "autoNext"])
+                    if (d[k] !== undefined) root[k] = d[k]
+            } catch (e) { /* keep the defaults */ }
+        }
+    }
+    function save() {
+        saved.setText(JSON.stringify({ preset: preset, focusMin: focusMin, shortMin: shortMin, longMin: longMin,
+                                       every: every, flow: flow, autoNext: autoNext }))
+    }
+    function setValue(which, value) {
+        const v = Math.round(Number(value))
+        if (running || !isFinite(v)) return
+        if (which === "focus") focusMin = Math.max(1, Math.min(180, v))
+        else if (which === "short") shortMin = Math.max(1, Math.min(60, v))
+        else if (which === "long") longMin = Math.max(1, Math.min(90, v))
+        else if (which === "every") every = Math.max(1, Math.min(8, v))
+        if (untouched) pausedLeft = -1
+        save()
+    }
+    function toggleAuto() { autoNext = !autoNext; save() }
+
     // ---- presets and lengths ----------------------------------------------------------
     function usePreset(id) {
         for (let i = 0; i < presets.length; i++) {
@@ -90,15 +119,13 @@ Singleton {
             if (running || !untouched) stopAndLog()
             preset = p.id; focusMin = p.focus; shortMin = p.short; longMin = p.long; every = p.every; flow = p.flow
             phase = "focus"; done = 0; pausedLeft = -1; pausedElapsed = 0
+            save()
             return
         }
     }
     function adjust(which, delta) {
-        if (running) return
-        if (which === "focus") focusMin = Math.max(5, Math.min(180, focusMin + delta))
-        else if (which === "short") shortMin = Math.max(1, Math.min(60, shortMin + delta))
-        else if (which === "long") longMin = Math.max(5, Math.min(90, longMin + delta))
-        if (untouched) pausedLeft = -1
+        const now_ = which === "focus" ? focusMin : which === "short" ? shortMin : which === "long" ? longMin : every
+        setValue(which, now_ + delta)
     }
 
     // ---- controls ---------------------------------------------------------------------
