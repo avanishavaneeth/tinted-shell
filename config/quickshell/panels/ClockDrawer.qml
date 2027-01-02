@@ -1219,9 +1219,27 @@ Scope {
             easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel
         }
 
+        Item {
+            id: edgeFade
+            anchors.fill: parent
+            visible: false
+            layer.enabled: BarSettings.glassLook
+            Rectangle {
+                anchors.fill: parent
+                gradient: Gradient {
+                    GradientStop { position: 0;    color: "transparent" }
+                    GradientStop { position: 0.28; color: "black" }
+                    GradientStop { position: 0.68; color: "black" }
+                    GradientStop { position: 1;    color: "transparent" }
+                }
+            }
+        }
+
         ListView {
             id: list
             anchors.fill: parent
+            layer.enabled: BarSettings.glassLook
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: edgeFade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
             visible: lv.synced
             clip: true
             interactive: false
@@ -1269,6 +1287,8 @@ Scope {
         Flickable {
             anchors.fill: parent
             visible: lv.status === "plain"
+            layer.enabled: BarSettings.glassLook
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: edgeFade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
             clip: true
             contentWidth: width
             contentHeight: plainText.implicitHeight + 40
@@ -1289,7 +1309,7 @@ Scope {
         }
 
         Rectangle {
-            visible: lv.synced || lv.status === "plain"
+            visible: !BarSettings.glassLook && (lv.synced || lv.status === "plain")   // solid fade would box in the glass
             anchors.top: parent.top
             width: parent.width
             height: parent.height * 0.2
@@ -1299,7 +1319,7 @@ Scope {
             }
         }
         Rectangle {
-            visible: lv.synced || lv.status === "plain"
+            visible: !BarSettings.glassLook && (lv.synced || lv.status === "plain")   // solid fade would box in the glass
             anchors.bottom: parent.bottom
             width: parent.width
             height: parent.height * 0.22
@@ -4944,14 +4964,16 @@ Scope {
 
                             // CAVA background visualizer
                             Canvas {
-                                property string themeKey: [Colors.wallAccent, Colors.label2, Colors.fg, Theme.shapeScale].join()
+                                property string themeKey: [Colors.wallAccent, Colors.label2, Colors.fg, Theme.shapeScale, BarSettings.glassLook].join()
                                 onThemeKeyChanged: requestPaint()
                                 id: musicCanvas
                                 z: 0
                                 anchors.left: parent.left
                                 anchors.right: parent.right
                                 anchors.bottom: parent.bottom
-                                height: 96
+                                anchors.leftMargin: BarSettings.glassLook ? 16 : 0
+                                anchors.rightMargin: BarSettings.glassLook ? 16 : 0
+                                height: BarSettings.glassLook ? 72 : 96
                                 antialiasing: false
                                 opacity: root.playbackStatus === "Playing" ? 0.8 : 0.3
                                 Behavior on opacity { NumberAnimation { duration: Motion.panel(500); easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.decel } }
@@ -4968,7 +4990,13 @@ Scope {
                                     const gap = count > 70 ? 1 : 3
                                     const barWidth = Math.max(1, (width - gap * (count - 1)) / count)
 
-                                    ctx.fillStyle = Colors.wallAccent
+                                    const c = Colors.wallAccent
+                                    if (BarSettings.glassLook) {
+                                        const g = ctx.createLinearGradient(0, 0, 0, height)
+                                        g.addColorStop(0, Qt.rgba(c.r, c.g, c.b, 0))
+                                        g.addColorStop(1, Qt.rgba(c.r, c.g, c.b, 1))
+                                        ctx.fillStyle = g
+                                    } else ctx.fillStyle = c
                                     ctx.globalAlpha = 0.42
 
                                     for (let i = 0; i < count; i++) {

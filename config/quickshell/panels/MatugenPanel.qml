@@ -182,6 +182,19 @@ Scope {
                     anchors { left: header.left; right: header.right; top: header.bottom; topMargin: 12; bottom: footer.top; bottomMargin: 12 }
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
+                    interactive: false          // no drag or flick: the wheel scrolls, a click picks
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        property real acc: 0
+                        onWheel: e => {         // one wheel notch = one row
+                            acc += e.angleDelta.y
+                            const rows = Math.trunc(acc / 120)
+                            if (rows === 0) return
+                            acc -= rows * 120
+                            const end = list.originY + Math.max(0, list.contentHeight - list.height)
+                            list.contentY = Math.max(list.originY, Math.min(end, list.contentY - rows * 62))
+                        }
+                    }
                     spacing: 4
                     model: root.entries.length
                     // start on the choice in use
@@ -231,10 +244,8 @@ Scope {
                         }
                         MouseArea {
                             anchors.fill: parent
-                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onEntered: list.currentIndex = row.index
-                            onClicked: root.choose(row.entry)
+                            onClicked: { list.currentIndex = row.index; root.choose(row.entry) }
                         }
                     }
                 }
