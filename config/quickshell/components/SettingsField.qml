@@ -18,6 +18,8 @@ Rectangle {
     property bool secret: false
     property bool revealed: false
     signal submitted(string value)
+    readonly property bool kbNav: true
+    function kbActivate() { input.forceActiveFocus() }
 
     implicitWidth: 250
     implicitHeight: 34

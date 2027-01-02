@@ -15,6 +15,8 @@ Rectangle {
     id: s
     property bool checked: false
     signal toggled(bool value)
+    readonly property bool kbNav: true
+    function kbActivate() { if (enabled) toggled(!checked) }
 
     implicitWidth: 46
     implicitHeight: 28

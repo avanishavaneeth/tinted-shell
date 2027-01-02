@@ -96,7 +96,7 @@ Scope {
         overlayTimer.interval = ms
         overlayTimer.restart()
     }
-    property bool unread: false
+    readonly property bool unread: ShellState.unread
     property string feedback: ""
     // Battery is shown only while charging or critically low (batLowPct or less, not plugged in).
     // It shows an icon (bolt / empty battery); hovering swaps the icon for the percentage.
@@ -156,13 +156,6 @@ Scope {
         function onModeChanged() {
             root.feedback = Preferences.mode
             feedbackTimer.restart()
-        }
-    }
-    Process {
-        id: notifProc
-        command: ["qs", "-c", Quickshell.shellDir, "ipc", "call", "notifications", "status"]
-        stdout: StdioCollector {
-            onStreamFinished: { try { const a = JSON.parse(text).alt || ""; root.unread = a === "notification" } catch (e) { root.unread = false } }
         }
     }
     property string layoutName: ""
@@ -292,7 +285,9 @@ Scope {
     }
     Process {
         id: obsProc
-        command: ["python3", Quickshell.shellDir + "/scripts/obs-control.py"]
+        // Python is only started when OBS is actually open
+        command: ["sh", "-c", "if pgrep '^\\.?obs(-w[a-z]*)?$' >/dev/null || pgrep -f '(^|/)obs( |$)' >/dev/null; then exec python3 \"$1\"; fi; echo '{\"text\":\"\",\"state\":\"off\"}'",
+                  "obs-check", Quickshell.shellDir + "/scripts/obs-control.py"]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
@@ -312,8 +307,34 @@ Scope {
             layoutProc.running = true
             if (BarSettings.obsEnabled) obsProc.running = true
             else { root.obs = ""; root.obsState = "off" }
-            if (root.island) notifProc.running = true
         }
+    }
+
+    onObsStateChanged: RecordingState.obsState = obsState
+
+    // Recording indicator: a soft pulsing dot and one word; hover for who and how long.
+    component RecMark: Row {
+        id: rec
+        property bool wordy: true
+        visible: RecordingState.active
+        spacing: 5
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width: 7; height: 7; radius: 3.5; color: Theme.cDanger
+            SequentialAnimation on opacity {
+                running: rec.visible && !Preferences.reducedMotion; loops: Animation.Infinite
+                alwaysRunToEnd: true
+                NumberAnimation { to: 0.45; duration: Motion.loop(1200); easing.type: Easing.InOutSine }
+                NumberAnimation { to: 1; duration: Motion.loop(1200); easing.type: Easing.InOutSine }
+            }
+        }
+        Label {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: rec.wordy
+            font.pixelSize: 11
+            text: hover.hovered ? RecordingState.detail + "  " + RecordingState.time : RecordingState.label
+        }
+        HoverHandler { id: hover; margin: 6 }
     }
 
     component Label: Text {
@@ -1444,6 +1465,12 @@ Scope {
                                 }
                             }
 
+                            RecMark {                 // compact bar
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: root.island && RecordingState.active
+                                wordy: !root.vert && !root.timeOnly
+                            }
+
                             // Charging ring (compact bar): shown only while plugged in, hover for the percentage.
                             Item {
                                 id: batDot
@@ -1552,6 +1579,11 @@ Scope {
                         corner: root.pos === "top" ? "tr"
                               : root.pos === "left" ? "bl" : "br"
                         bare: true
+                        Btn {                     // spacious bar
+                            visible: RecordingState.active
+                            clickable: false
+                            RecMark { wordy: !root.vert; Layout.alignment: Qt.AlignCenter }
+                        }
                         Btn {
                             visible: BarSettings.obsEnabled && root.obs !== "" && root.obsState !== "off"
                             onClicked: Quickshell.execDetached(["python3", Quickshell.shellDir + "/scripts/obs-control.py", "toggle"])

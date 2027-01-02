@@ -25,12 +25,14 @@ Scope {
     property bool opened: false
     property bool windowVisible: false
     property int selected: -1           // -1 = nothing chosen, Fedora icon in the middle
+    property int action: -1             // keyboard position in the fan, -1 = on the dial
+    property bool byKeys: false         // keyboard choices stay put, mouse ones time out
     property bool overActions: false    // pointer is on a side action
-    onSelectedChanged: if (opened && selected >= 0) idle.restart()
+    onSelectedChanged: { action = -1; if (opened && selected >= 0) idle.restart() }
     Timer {                             // 1 s without input clears the choice
         id: idle
         interval: 1000
-        onTriggered: if (root.opened && !root.overActions) root.selected = -1
+        onTriggered: if (root.opened && !root.overActions && !root.byKeys) root.selected = -1
     }
 
     function ipc(target, fn, arg) {
@@ -46,8 +48,11 @@ Scope {
             { t: "Browse & recent files", cmd: ipc("focushub", "tab", "files") },
             { t: "Quick notes",           cmd: ipc("focushub", "tab", "notes") },
             { t: "Open Obsidian",         cmd: ["python3", FocusState.script, "note-open"] } ] },
-        { label: "Search", icon: "search", subs: [
-            { t: "Launcher",              cmd: ipc("launcher", "open") },
+        { label: "Apps", icon: "search", subs: [
+            { t: "All apps",              cmd: ipc("launcher", "open") },
+            { t: "Terminal",              cmd: ["kitty"] },
+            { t: "Web browser",           cmd: ["zen-browser"] },
+            { t: "File manager",          cmd: ["nautilus"] },
             { t: "Search files",          cmd: ipc("focushub", "tab", "files") },
             { t: "Search the web",        cmd: ipc("launcher", "web") },
             { t: "Run a command",         cmd: ipc("launcher", "run") } ] },
@@ -58,15 +63,16 @@ Scope {
             { t: "KDE Connect",           cmd: ipc("kdeconnect", "open") },
             { t: "Bluetooth devices",     cmd: ipc("connectionpanel", "bluetooth") } ] },
         { label: "Focus", icon: "timer", subs: [
-            { t: "Pomodoro timer",        cmd: ipc("focushub", "tab", "timer") },
-            { t: "Start / pause",         cmd: ipc("focushub", "startstop") },
-            { t: "Work stats",           cmd: ipc("focushub", "tab", "stats") },
-            { t: "Pomodoro widget",       cmd: ipc("desktopwidgets", "add", "focus") },
-            { t: "Do Not Disturb",        fn: () => Preferences.setMode(Preferences.dnd ? "active" : "dnd") } ] },
+            { t: FocusState.running ? "Pause timer" : "Start timer", cmd: ipc("focushub", "startstop") },
+            { t: "Open Pomodoro",         cmd: ipc("focushub", "tab", "timer") },
+            { t: "Work statistics",       cmd: ipc("focushub", "tab", "stats") },
+            { t: "Add Pomodoro widget",   cmd: ipc("desktopwidgets", "add", "focus") },
+            { t: Preferences.dnd ? "Do Not Disturb: on" : "Do Not Disturb: off", fn: () => Preferences.setMode(Preferences.dnd ? "active" : "dnd") } ] },
         { label: "Panels", icon: "panels", subs: [
             { t: "Clock and weather",     cmd: ipc("clockdrawer", "toggle") },
             { t: "Notifications",         cmd: ipc("notifications", "toggle") },
             { t: "Clipboard",             cmd: ipc("clipboard", "toggle") },
+            { t: "Git status",            cmd: ipc("git", "open") },
             { t: "Music",                 cmd: ipc("musicwidget", "toggle") },
             { t: "Wallpapers",            cmd: ipc("wallpaper", "toggle") } ] },
         { label: "Capture", icon: "capture", subs: [
@@ -105,7 +111,7 @@ Scope {
         }
     }
 
-    function open() { closeTimer.stop(); opened = false; idle.stop(); overActions = false; selected = -1; windowVisible = true; opened = true }
+    function open() { closeTimer.stop(); opened = false; idle.stop(); overActions = false; byKeys = false; action = -1; selected = -1; windowVisible = true; opened = true }
     function close() { opened = false; closeTimer.restart() }
     function toggle() { if (opened) close(); else open() }
     function run(sub) {
@@ -116,6 +122,29 @@ Scope {
     function step(d) {
         selected = selected < 0 ? (d > 0 ? 0 : count - 1) : (selected + d + count) % count
         idle.restart()
+    }
+
+    function key(event) {
+        const k = event.key
+        const ok = k === Qt.Key_Return || k === Qt.Key_Enter || k === Qt.Key_Space
+        const next = k === Qt.Key_Down || k === Qt.Key_Right || k === Qt.Key_Tab
+        const prev = k === Qt.Key_Up || k === Qt.Key_Left || k === Qt.Key_Backtab
+        const digit = k >= Qt.Key_1 && k < Qt.Key_1 + count
+        if (!(ok || next || prev || digit || k === Qt.Key_Backspace || k === Qt.Key_Escape)) return
+        byKeys = true
+        event.accepted = true
+        const subs = selected >= 0 ? items[selected].subs : []
+        if (digit) { selected = k - Qt.Key_1; action = -1 }
+        else if (action >= 0) {                       // inside the fan
+            if (ok) { if (!event.isAutoRepeat) run(subs[action]) }
+            else if (k === Qt.Key_Down || k === Qt.Key_Tab) action = (action + 1) % subs.length
+            else if (k === Qt.Key_Up || k === Qt.Key_Backtab) action = (action + subs.length - 1) % subs.length
+            else if (k !== Qt.Key_Right) action = -1  // Left, Backspace, Esc: back to the dial
+        }
+        else if (k === Qt.Key_Escape) close()
+        else if (ok) { if (selected >= 0) action = 0 }
+        else if (next) step(1)
+        else if (prev) step(-1)
     }
 
     Timer { id: closeTimer; interval: (Motion.glide ? Motion.glideOutMs : Motion.sheetOutMs) + 30; onTriggered: root.windowVisible = false }
@@ -141,17 +170,10 @@ Scope {
             id: stage
             anchors.fill: parent
             focus: root.opened
-            Keys.onEscapePressed: root.close()
             HoverHandler {          // any mouse movement counts as doing something
                 onPointChanged: if (root.selected >= 0) idle.restart()
             }
-            Keys.onPressed: event => {
-                if (root.selected >= 0) idle.restart()
-                if (event.key === Qt.Key_Right || event.key === Qt.Key_Down || event.key === Qt.Key_Tab) { root.step(1); event.accepted = true }
-                else if (event.key === Qt.Key_Left || event.key === Qt.Key_Up || event.key === Qt.Key_Backtab) { root.step(-1); event.accepted = true }
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) { if (root.selected >= 0) root.run(root.items[root.selected].subs[0]); event.accepted = true }
-                else if (event.key >= Qt.Key_1 && event.key < Qt.Key_1 + root.count) { root.selected = event.key - Qt.Key_1; event.accepted = true }
-            }
+            Keys.onPressed: event => root.key(event)
 
             Rectangle {
                 anchors.fill: parent
@@ -224,7 +246,7 @@ Scope {
                     showLabels: false
                     centerIcon: root.selected >= 0 ? root.items[root.selected].icon : "logo-" + Distro.logo
                     reveal: Math.min(1, root.reveal * 1.25)
-                    onHovered: i => root.selected = i
+                    onHovered: i => { root.byKeys = false; root.selected = i }
                     onActivated: i => root.run(root.items[i].subs[0])
                 }
                 Binding { target: wheel; property: "selected"; value: root.selected }
@@ -296,6 +318,8 @@ Scope {
                         readonly property real p: root.opened
                             ? Math.max(0, Math.min(1, root.reveal * 1.5 - 0.15 - index * 0.07))
                             : root.reveal
+                        readonly property bool keyed: root.action === index && fan.displaySelected === root.selected
+                        readonly property bool lit: ma.containsMouse || keyed
                         property string label: ""
                         function refresh() { label = sub ? sub.t : "" }
                         onSubChanged: refresh()
@@ -313,7 +337,7 @@ Scope {
                         }
 
                         Rectangle {
-                            property real nudge: ma.containsMouse && !ma.pressed ? 8 : 0
+                            property real nudge: slot.lit && !ma.pressed ? 8 : 0
                             Behavior on nudge {
                                 NumberAnimation {
                                     duration: Motion.ms(180)
@@ -334,12 +358,12 @@ Scope {
                             y: -height / 2 + fan.handoff * 36
                             width: 250; height: 48
                             radius: ma.pressed ? 16 : 24
-                            color: ma.containsMouse ? Look.pillOn : Look.card
+                            color: slot.lit ? Look.pillOn : Look.card
                             Behavior on color { ColorAnimation { duration: Motion.panel(140) } }
                             Behavior on radius { NumberAnimation { duration: Motion.panel(100) } }
                             Rectangle {
                                 anchors.fill: parent; radius: parent.radius; color: Look.card
-                                visible: Glass.active && !Preferences.solid && !ma.containsMouse
+                                visible: Glass.active && !Preferences.solid && !slot.lit
                                 layer.enabled: visible
                                 layer.smooth: true
                                 layer.mipmap: true
@@ -351,14 +375,14 @@ Scope {
                                 anchors.right: parent.right; anchors.rightMargin: 44; elide: Text.ElideRight
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: slot.label
-                                color: ma.containsMouse ? Look.pillOnInk : Look.ink
+                                color: slot.lit ? Look.pillOnInk : Look.ink
                                 font.family: Appearance.font; font.pixelSize: 14
                             }
                             Text {
                                 anchors.right: parent.right; anchors.rightMargin: 18
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: "󰅂"
-                                color: ma.containsMouse ? Look.pillOnInk : Look.inkFaint
+                                color: slot.lit ? Look.pillOnInk : Look.inkFaint
                                 font.pixelSize: 14
                             }
                             MouseArea {
@@ -377,15 +401,6 @@ Scope {
                         }
                     }
                 }
-            }
-
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                anchors.bottom: parent.bottom; anchors.bottomMargin: 36
-                opacity: root.reveal
-                text: Look.micro("Hover or scroll to choose  -  click to run  -  1-" + root.count + " jump  -  Esc closes")
-                color: Look.inkFaint
-                font.family: Appearance.font; font.pixelSize: 11; font.letterSpacing: Look.microSpacing
             }
         }
     }

@@ -23,6 +23,7 @@ Scope {
     KdeConnectPanel {}       // idle until opened
     Recorder {}              // voice notes + speech to text
     Launcher {}              // apps, search, calculator
+    GitPanel {}              // git status; idle until opened
     CaffeineMenu {}          // keep the screen awake
     LazyLoader { active: Preferences.focusMode; FocusLauncher {} }
     LazyLoader { active: RiceSettings.on("focushub");        FocusHub {} }

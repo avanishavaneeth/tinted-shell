@@ -129,6 +129,7 @@ Scope {
         parts.push(edKey.trim())
         RiceSettings.keybindSet(b.line, b.combo, parts.join(" + "))
         editingLine = -1
+        stage.forceActiveFocus()
     }
     function roundingFor(name) {
         const n = String(name).toLowerCase()
@@ -141,8 +142,16 @@ Scope {
         if (filteredPages.length > 0) page = pages.indexOf(filteredPages[0])
         stage.forceActiveFocus()
     }
+    // next / previous page in the order the sidebar shows them
+    function stepPage(d) {
+        const list = filteredPages.map(p => pages.indexOf(p))
+        if (!list.length) return
+        const i = list.indexOf(page)
+        page = list[i < 0 ? 0 : (i + d + list.length) % list.length]
+    }
 
     onPageChanged: {
+        keys.leave()
         editingLine = -1
         RiceSettings.keybindsWanted = opened && pageIs("keybinds")
         if (RiceSettings.keybindsWanted) RiceSettings.refreshKeybinds()
@@ -168,11 +177,13 @@ Scope {
         RiceSettings.refresh()
         windowVisible = true
         opened = true
+        Qt.callLater(railFlick.showCurrent)
         RiceSettings.keybindsWanted = pageIs("keybinds")
         if (RiceSettings.keybindsWanted) RiceSettings.refreshKeybinds()
     }
     function close() {
         opened = false
+        keys.leave()
         editingLine = -1
         RiceSettings.keybindsWanted = false
         closeTimer.restart()
@@ -226,22 +237,34 @@ Scope {
             focus: root.opened
 
             Keys.onEscapePressed: {
-                if (searchInput.text !== "") { searchInput.text = ""; stage.forceActiveFocus() }
+                if (!stage.activeFocus && keys.active) stage.forceActiveFocus()       // leave a text field
+                else if (keys.active) keys.leave()                                   // back to the sidebar
+                else if (searchInput.text !== "") { searchInput.text = ""; stage.forceActiveFocus() }
                 else root.close()
             }
             Keys.onPressed: event => {
-                if (event.key >= Qt.Key_1 && event.key < Qt.Key_1 + Math.min(9, root.pages.length)) {
-                    root.page = event.key - Qt.Key_1
-                    event.accepted = true
-                } else if (stage.activeFocus && (event.key === Qt.Key_Down || event.key === Qt.Key_Up)) {
-                    const n = root.pages.length
-                    root.page = (root.page + (event.key === Qt.Key_Down ? 1 : n - 1)) % n
-                    event.accepted = true
-                } else if (event.key === Qt.Key_Slash
-                           || (event.key === Qt.Key_F && (event.modifiers & Qt.ControlModifier))) {
-                    if (!card.compact) searchInput.forceActiveFocus()
-                    event.accepted = true
+                const k = event.key
+                const enter = k === Qt.Key_Return || k === Qt.Key_Enter
+                if (!stage.activeFocus) {
+                    // a text field has the keyboard: Enter, Up and Down hand it back
+                    if (!keys.active || !(enter || k === Qt.Key_Up || k === Qt.Key_Down)) return
+                    stage.forceActiveFocus()
+                    if (enter) { event.accepted = true; return }
                 }
+                const dx = k === Qt.Key_Right ? 1 : k === Qt.Key_Left ? -1 : 0
+                const dy = k === Qt.Key_Down ? 1 : k === Qt.Key_Up ? -1 : 0
+                if (keys.active && (dx || dy)) {
+                    if (dy) keys.move(0, dy)
+                    else if (!keys.adjust(dx) && !keys.move(dx, 0) && dx < 0) keys.leave()
+                } else if (keys.active && (enter || k === Qt.Key_Space)) {
+                    if (!event.isAutoRepeat) keys.activate()
+                } else if (dy) root.stepPage(dy)
+                else if (dx > 0 || enter) keys.enter()
+                else if (k >= Qt.Key_1 && k < Qt.Key_1 + Math.min(9, root.pages.length)) root.page = k - Qt.Key_1
+                else if (k === Qt.Key_Slash || (k === Qt.Key_F && (event.modifiers & Qt.ControlModifier))) {
+                    if (!card.compact) { keys.leave(); searchInput.forceActiveFocus() }
+                } else return
+                event.accepted = true
             }
 
             Rectangle {
@@ -375,6 +398,27 @@ Scope {
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
 
+                        // keep the selected page in view, however it was chosen
+                        property Item currentTab: null
+                        function showCurrent() {
+                            const tab = currentTab
+                            if (!tab || height <= 0) return
+                            const top = tab.mapToItem(contentItem, 0, 0).y
+                            const max = Math.max(0, contentHeight - height)
+                            let y = contentY
+                            if (top - 30 < y) y = top - 30                  // 30: room for the group title
+                            else if (top + tab.height + 8 > y + height) y = top + tab.height + 8 - height
+                            y = Math.max(0, Math.min(max, y))
+                            if (y === contentY) return
+                            railScroll.to = y
+                            railScroll.restart()
+                        }
+                        NumberAnimation { id: railScroll; target: railFlick; property: "contentY"
+                                          duration: Motion.panel(220); easing.type: Easing.OutCubic }
+                        onCurrentTabChanged: Qt.callLater(showCurrent)
+                        onHeightChanged: Qt.callLater(showCurrent)
+                        onContentHeightChanged: Qt.callLater(showCurrent)
+
                         Column {
                             id: railCol
                             x: 12
@@ -407,6 +451,8 @@ Scope {
                                             id: tab
                                             required property var modelData
                                             readonly property bool current: root.page === modelData.index
+                                            onCurrentChanged: if (current) railFlick.currentTab = tab
+                                            Component.onCompleted: if (current) railFlick.currentTab = tab
                                             width: parent.width
                                             height: 42
                                             radius: Theme.r(12)
@@ -494,7 +540,8 @@ Scope {
                         anchors.bottom: parent.bottom
                         anchors.margins: 16
                         wrapMode: Text.WordWrap
-                        text: "Esc closes  \u00b7  1\u2013" + Math.min(9, root.pages.length) + " or \u2191\u2193 switch  \u00b7  / searches"
+                        text: keys.active ? "Arrows move  \u00b7  \u2190\u2192 slide  \u00b7  Enter selects  \u00b7  Esc goes back"
+                              : "\u2191\u2193 pages  \u00b7  \u2192 opens  \u00b7  / searches  \u00b7  Esc closes"
                         font.family: M3.font
                         font.pixelSize: 11
                         color: M3.surfaceVariantText
@@ -860,10 +907,12 @@ Scope {
                                                     color: tile.picked ? M3.primaryContainerText : M3.surfaceText
                                                 }
                                             }
+                                            readonly property bool kbNav: true
+                                            function kbActivate() { BarSettings.set("logo", tile.modelData[0]) }
                                             MouseArea {
                                                 anchors.fill: parent
                                                 cursorShape: Qt.PointingHandCursor
-                                                onClicked: BarSettings.set("logo", tile.modelData[0])
+                                                onClicked: tile.kbActivate()
                                             }
                                         }
                                     }
@@ -1689,6 +1738,13 @@ Scope {
                             }
                         }
                     }
+                }
+
+                SettingsNav {
+                    id: keys
+                    anchors.fill: content
+                    area: content
+                    z: 5
                 }
 
                 // ---- error toast (last failed ricectl call) -----------------------

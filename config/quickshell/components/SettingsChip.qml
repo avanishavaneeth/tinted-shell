@@ -18,6 +18,8 @@ G2Rect {
     property bool danger: false
     property real padX: 13
     signal clicked()
+    readonly property bool kbNav: true
+    function kbActivate() { if (enabled) clicked() }
 
     implicitWidth: txt.implicitWidth + padX * 2
     implicitHeight: 30

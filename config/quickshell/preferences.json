@@ -7,7 +7,7 @@
   "holidayPile": true,
   "holidaySnow": "sometimes",
   "holidayTouch": true,
-  "holidaysEnabled": true,
+  "holidaysEnabled": false,
   "notifyDnd": false,
   "panelOpacity": 77,
   "reducedMotion": false,

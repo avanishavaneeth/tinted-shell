@@ -16,3 +16,4 @@ WeatherIcon WeatherIcon.qml
 WorldClockWidget WorldClockWidget.qml
 YearWidget YearWidget.qml
 VisualizerWidget VisualizerWidget.qml
+GitWidget GitWidget.qml

@@ -39,13 +39,20 @@ Scope {
     readonly property bool covered: ShellState.panelOpen
     onCoveredChanged: if (covered) { revealed = ""; hideTimer.stop() }
     function clearAll() { widgets.clear(); refreshFlags(); confirmClear = false; saveTimer.restart() }
+    property var placed: ({})          // type -> how many are on the desktop
     function refreshFlags() {
-        var n = false
-        for (var i = 0; i < widgets.count; i++) if (widgets.get(i).wtype === "notes") n = true
-        hasNotes = n
+        var n = ({})
+        for (var i = 0; i < widgets.count; i++) { var t = widgets.get(i).wtype; n[t] = (n[t] || 0) + 1 }
+        placed = n
+        hasNotes = !!n.notes
+    }
+    function removeType(type) {
+        for (var i = widgets.count - 1; i >= 0; i--) if (widgets.get(i).wtype === type) widgets.remove(i)
+        tuckRev++; refreshFlags(); saveTimer.restart()
     }
 
     readonly property var catalog: [
+        { type: "git",      label: "Git status", glyph: "\uf126", w: 288, h: 216 },
         { type: "clock",    label: "Clock",    glyph: "\uf017", w: 240, h: 240 },
         { type: "calendar", label: "Calendar", glyph: "\uf073", w: 304, h: 336 },
         { type: "system",   label: "System",   glyph: "\uf2db", w: 288, h: 216 },
@@ -253,6 +260,7 @@ Scope {
     }
 
     Component { id: clockC;    ClockWidget {} }
+    Component { id: gitC;      GitWidget {} }
     Component { id: calendarC; CalendarWidget {} }
     Component { id: systemC;   SystemWidget {} }
     Component { id: mediaC;    MediaWidget {} }
@@ -267,7 +275,7 @@ Scope {
     Component { id: weatherC;  WeatherCard {} }
     Component { id: focusC;    FocusWidget {} }
     function compFor(type) {
-        return type === "clock" ? clockC : type === "calendar" ? calendarC
+        return type === "git" ? gitC : type === "clock" ? clockC : type === "calendar" ? calendarC
              : type === "system" ? systemC : type === "battery" ? batteryC
              : type === "photo" ? photoC
              : type === "stopwatch" ? stopwatchC : type === "world" ? worldC
@@ -560,7 +568,7 @@ Scope {
                         spacing: 14
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Drag to move  -  corner to resize  -  drag from the tray to place"
+                            text: "Drag to move  -  corner to resize  -  tick or drag from the list"
                             font.family: M3.font; font.pixelSize: 13; color: M3.surfaceVariantText
                         }
                         Rectangle {
@@ -627,104 +635,113 @@ Scope {
                     }
                 }
 
+                // checklist of widgets: tick to add, untick to remove, drag a row to place it
                 Rectangle {
                     id: tray
                     z: 100000
-                    anchors { horizontalCenter: parent.horizontalCenter; bottom: parent.bottom; bottomMargin: root.editMode ? 56 : -40 }
-                    Behavior on anchors.bottomMargin { NumberAnimation { duration: Motion.widget(560)
+                    anchors { verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: root.editMode ? 24 : -width }
+                    Behavior on anchors.rightMargin { NumberAnimation { duration: Motion.widget(560)
                         easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.spring } }
-                    width: Math.max(0, Math.min(parent.width - 24, trayRow.implicitWidth + 32))
-                    height: 76; radius: M3.cornerXL
+                    width: 260
+                    height: Math.min(parent.height - 180, heading.height + trayList.implicitHeight + 3 * M3.space3)
+                    radius: M3.cornerXL
                     color: M3.surfaceContainerHigh
                     opacity: root.editMode ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Motion.widget(200) } }
+                    MouseArea { anchors.fill: parent }   // swallow clicks
+                    property string confirm: ""          // notes and photos ask before removing
+                    Timer { running: tray.confirm !== ""; interval: 3000; onTriggered: tray.confirm = "" }
+
+                    Text {
+                        id: heading
+                        x: M3.space5; y: M3.space3; height: 32; verticalAlignment: Text.AlignVCenter
+                        text: "Widgets"
+                        font.family: M3.font; font.pixelSize: M3.titleSize; font.weight: M3.weightMedium; color: M3.surfaceText
+                    }
                     Flickable {
                         id: trayScroll
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.leftMargin: 12
-                        anchors.rightMargin: 12
-                        height: 56
+                        anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom
+                                  margins: M3.space2; bottomMargin: M3.space3 }
                         clip: true
-                        contentWidth: trayRow.implicitWidth
-                        contentHeight: height
-                        flickableDirection: Flickable.HorizontalFlick
+                        contentHeight: trayList.implicitHeight
                         boundsBehavior: Flickable.StopAtBounds
-                        // Keep chip MouseAreas in control so drag-to-place still works. The
-                        // tray scrolls with a wheel or touchpad when the catalog overflows.
-                        interactive: false
+                        interactive: false          // rows own the drag; wheel and touchpad scroll
                         WheelHandler {
                             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            onWheel: event => {
-                                const delta = event.angleDelta.x !== 0 ? event.angleDelta.x : -event.angleDelta.y
-                                const maxX = Math.max(0, trayScroll.contentWidth - trayScroll.width)
-                                trayScroll.contentX = Math.max(0, Math.min(maxX, trayScroll.contentX + delta))
-                            }
+                            onWheel: event => trayScroll.contentY = Math.max(0, Math.min(
+                                trayScroll.contentHeight - trayScroll.height, trayScroll.contentY - event.angleDelta.y / 2))
                         }
-                        Row {
-                            id: trayRow
-                            height: parent.height
-                            spacing: 8
+                        Column {
+                            id: trayList
+                            width: parent.width
+                            spacing: 2
                             Repeater {
-                            model: root.catalog
-                            Rectangle {
-                                id: chip
-                                required property var modelData
-                                width: 74; height: 56; radius: M3.cornerL
-                                color: chipArea.containsMouse ? M3.primaryContainer : M3.surfaceContainer
-                                Behavior on color { ColorAnimation { duration: Motion.widget(120) } }
-                                scale: chipArea.pressed ? 0.84 : (chipArea.containsMouse ? 1.12 : 1)
-                                Behavior on scale { NumberAnimation { duration: Motion.widget(300)
-                                    easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.spring } }
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 2
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: chip.modelData.glyph
-                                        font.family: M3.font; font.pixelSize: 16; color: M3.primary
+                                model: root.catalog
+                                Rectangle {
+                                    id: chip
+                                    required property var modelData
+                                    readonly property bool on: !!root.placed[modelData.type]
+                                    readonly property bool asking: tray.confirm === modelData.type
+                                    width: trayList.width; height: 40; radius: M3.cornerM
+                                    color: chipArea.containsMouse ? M3.primaryContainer : "transparent"
+                                    Behavior on color { ColorAnimation { duration: Motion.widget(120) } }
+                                    Rectangle {
+                                        id: box
+                                        x: M3.space3; anchors.verticalCenter: parent.verticalCenter
+                                        width: 18; height: 18; radius: Theme.r(6)
+                                        color: chip.on ? M3.primary : "transparent"
+                                        border.width: chip.on ? 0 : 2; border.color: M3.outline
+                                        Text { anchors.centerIn: parent; visible: chip.on; text: "\uf00c"
+                                               font.family: M3.font; font.pixelSize: 11; color: M3.primaryText }
                                     }
                                     Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: chip.modelData.label
-                                        font.family: M3.font; font.pixelSize: 11; color: M3.surfaceText
+                                        id: glyph
+                                        anchors { left: box.right; leftMargin: M3.space3; verticalCenter: parent.verticalCenter }
+                                        width: 20; horizontalAlignment: Text.AlignHCenter
+                                        text: chip.modelData.glyph; font.family: M3.font; font.pixelSize: 14; color: M3.primary
                                     }
-                                }
-                                MouseArea {
-                                    id: chipArea
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    property real sx: 0
-                                    property real sy: 0
-                                    property bool dragging: false
-                                    onPressed: m => {
-                                        var p = mapToItem(area, m.x, m.y)
-                                        sx = p.x; sy = p.y; dragging = false
+                                    Text {
+                                        anchors { left: glyph.right; leftMargin: M3.space2; verticalCenter: parent.verticalCenter }
+                                        text: chip.asking ? "Click again to remove" : chip.modelData.label
+                                        font.family: M3.font; font.pixelSize: M3.bodySmallSize
+                                        color: chip.asking ? M3.error : M3.surfaceText
                                     }
-                                    onPositionChanged: m => {
-                                        if (!pressed) return
-                                        var p = mapToItem(area, m.x, m.y)
-                                        if (!dragging && Math.abs(p.x - sx) + Math.abs(p.y - sy) > 14) dragging = true
-                                        if (dragging) { win.ghostType = chip.modelData.type; win.ghostX = p.x; win.ghostY = p.y }
-                                    }
-                                    onReleased: m => {
-                                        var p = mapToItem(area, m.x, m.y)
-                                        win.ghostType = ""
-                                        if (dragging)
-                                            root.addWidgetAt(chip.modelData.type, win.scr.name,
-                                                             p.x - chip.modelData.w / 2, p.y - chip.modelData.h / 2,
-                                                             area.width, area.height)
-                                        else
-                                            root.addWidget(chip.modelData.type, win.scr.name,
-                                                           area.width, area.height)
-                                        dragging = false
+                                    MouseArea {
+                                        id: chipArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        property real sx: 0
+                                        property real sy: 0
+                                        property bool dragging: false
+                                        onPressed: m => {
+                                            var p = mapToItem(area, m.x, m.y)
+                                            sx = p.x; sy = p.y; dragging = false
+                                        }
+                                        onPositionChanged: m => {
+                                            if (!pressed) return
+                                            var p = mapToItem(area, m.x, m.y)
+                                            if (!dragging && Math.abs(p.x - sx) + Math.abs(p.y - sy) > 14) dragging = true
+                                            if (dragging) { win.ghostType = chip.modelData.type; win.ghostX = p.x; win.ghostY = p.y }
+                                        }
+                                        onReleased: m => {
+                                            var p = mapToItem(area, m.x, m.y)
+                                            var type = chip.modelData.type
+                                            win.ghostType = ""
+                                            if (dragging)
+                                                root.addWidgetAt(type, win.scr.name, p.x - chip.modelData.w / 2,
+                                                                 p.y - chip.modelData.h / 2, area.width, area.height)
+                                            else if (!chip.on)
+                                                root.addWidget(type, win.scr.name, area.width, area.height)
+                                            else if ((type === "notes" || type === "photo") && !chip.asking)
+                                                tray.confirm = type
+                                            else { root.removeType(type); tray.confirm = "" }
+                                            dragging = false
+                                        }
                                     }
                                 }
                             }
-                        }
                         }
                     }
                 }

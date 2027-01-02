@@ -50,6 +50,9 @@ Scope {
 
     // ── state ──
     property bool opened: false
+    readonly property bool hasUnread: !dnd && count > 0
+    onHasUnreadChanged: ShellState.unread = hasUnread
+    Component.onDestruction: ShellState.unread = false
     // Do Not Disturb for notifications: kept in step with Preferences.notifyDnd so the
     // bell button here and the saved preference are the same setting, and it survives
     // restarts.

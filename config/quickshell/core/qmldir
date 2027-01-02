@@ -16,6 +16,8 @@ singleton Preferences Preferences.qml
 singleton RiceSettings RiceSettings.qml
 singleton ShellState ShellState.qml
 singleton Theme Theme.qml
+singleton RecordingState RecordingState.qml
+singleton GitState GitState.qml
 PanelFlag PanelFlag.qml
 singleton CaffeineState CaffeineState.qml
 singleton AppIcons AppIcons.qml

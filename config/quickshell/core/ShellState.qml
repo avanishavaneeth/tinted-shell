@@ -19,6 +19,7 @@ Singleton {
     // True while any panel or menu is up: desktop widgets step aside.
     readonly property bool panelOpen: PanelSwitcher.active !== "" || openFlags.length > 0
 
+    property bool unread: false             // set by NotificationCenter, read by the bar
     property bool hubOpen: false            // Focus hub is showing: the Focus launcher steps aside
     readonly property bool stageEnabled: true
     readonly property string panel: ""

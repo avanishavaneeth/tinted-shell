@@ -28,7 +28,23 @@ Item {
     property int trackWidth: 168
     signal moved(real v)
     signal committed(real v)
-    signal released(real v)     // once, when the mouse lets go
+    signal released(real v)     // once, when the mouse or the arrow keys let go
+    readonly property bool kbNav: true
+    function kbAdjust(d) {
+        const by = step * Math.max(1, Math.round((to - from) / 40 / step))
+        const v = snap(shown + d * by)
+        if (v === shown) return
+        shown = v
+        _emit(v)
+        kbDone.restart()
+    }
+    Timer { id: kbDone; interval: 500; onTriggered: sl._finish() }
+    function _finish() {
+        tick.stop()
+        _dirty = false
+        released(shown)
+        if (_last !== shown) { _last = shown; committed(shown) }
+    }
 
     implicitWidth: trackWidth + 62
     implicitHeight: 32
@@ -37,7 +53,7 @@ Item {
     opacity: enabled ? 1 : 0.4
 
     property real shown: value
-    onValueChanged: if (!ma.pressed) shown = value
+    onValueChanged: if (!ma.pressed && !kbDone.running) shown = value
 
     readonly property real frac: to > from ? Math.max(0, Math.min(1, (shown - from) / (to - from))) : 0
     readonly property real thumbR: 11
@@ -127,12 +143,7 @@ Item {
             cursorShape: Qt.PointingHandCursor
             onPressed: mouse => sl._set(mouse.x)
             onPositionChanged: mouse => { if (pressed) sl._set(mouse.x) }
-            onReleased: {
-                tick.stop()
-                sl._dirty = false
-                sl.released(sl.shown)
-                if (sl._last !== sl.shown) { sl._last = sl.shown; sl.committed(sl.shown) }
-            }
+            onReleased: sl._finish()
         }
     }
 
