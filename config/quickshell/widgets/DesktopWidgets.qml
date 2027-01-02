@@ -743,7 +743,10 @@ Scope {
                                         id: glyph
                                         anchors { left: box.right; leftMargin: M3.space3; verticalCenter: parent.verticalCenter }
                                         width: 20; horizontalAlignment: Text.AlignHCenter
-                                        text: chip.modelData.glyph; font.family: M3.font; font.pixelSize: 14; color: M3.primary
+                                        text: chip.modelData.type === "activity" ? "" : chip.modelData.glyph
+                                        font.family: M3.font; font.pixelSize: 14; color: M3.primary
+                                        LineIcon { anchors.centerIn: parent; visible: chip.modelData.type === "activity"
+                                                   name: "ui/git-branch"; size: 15; color: M3.primary }
                                     }
                                     Text {
                                         anchors { left: glyph.right; leftMargin: M3.space2; verticalCenter: parent.verticalCenter }

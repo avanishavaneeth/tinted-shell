@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 import "../core"
+import "../components"
 
 Item {
     id: w
@@ -76,8 +77,10 @@ Item {
                 Text { id: name; x: 10; width: parent.width * 0.38; anchors.verticalCenter: parent.verticalCenter
                        elide: Text.ElideRight; textFormat: Text.PlainText; text: row.modelData.name
                        color: M3.surfaceText; font.family: M3.font; font.pixelSize: M3.labelSize }
-                Text { anchors { left: name.right; leftMargin: 8; right: stateText.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                       elide: Text.ElideRight; textFormat: Text.PlainText; text: "\u2387 " + row.modelData.branch
+                LineIcon { id: branchIcon; anchors { left: name.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                           name: "ui/git-branch"; size: 13; color: M3.primary }
+                Text { anchors { left: branchIcon.right; leftMargin: 4; right: stateText.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                       elide: Text.ElideRight; textFormat: Text.PlainText; text: row.modelData.branch
                        color: M3.primary; font.family: M3.font; font.pixelSize: M3.labelSize }
                 Text { id: stateText; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                        text: GitState.summary(row.modelData)
