@@ -53,7 +53,7 @@ Scope {
 
     property bool trayOpen: false         // the Widgets menu in edit mode
     readonly property var catalog: [
-        { type: "activity", label: "GitHub", glyph: "\uf1d3", w: 420, h: 320 },
+        { type: "activity", label: "GitHub", glyph: "\uf1d3", w: 420, h: 220 },
         { type: "clock",    label: "Clock",    glyph: "\uf017", w: 240, h: 240 },
         { type: "calendar", label: "Calendar", glyph: "\uf073", w: 304, h: 336 },
         { type: "system",   label: "System",   glyph: "\uf2db", w: 288, h: 216 },
