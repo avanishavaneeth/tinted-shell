@@ -6,9 +6,9 @@
 -- CURSOR (macOS DARK)
 -------------------------------
 hl.env("XCURSOR_THEME", "WhiteSur-cursors")
-hl.env("XCURSOR_SIZE", "26")
+hl.env("XCURSOR_SIZE", "39")
 hl.env("HYPRCURSOR_THEME", "WhiteSur-cursors")
-hl.env("HYPRCURSOR_SIZE", "26")
+hl.env("HYPRCURSOR_SIZE", "39")
 
 -- Existing configuration
 hl.env("QT_QPA_PLATFORMTHEME", "qt6ct")

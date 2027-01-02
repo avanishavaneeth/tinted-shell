@@ -192,7 +192,7 @@ Singleton {
             property bool slide: true
             property bool searchMenu: false
             property bool blur: true
-            property bool glass: false
+            property bool glass: true
             property bool glassWindows: false
             property string glassStyle: "liquid"
             property real speed: 1.0

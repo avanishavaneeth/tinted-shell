@@ -13,6 +13,7 @@ import "./lock"
 // "off" means not loaded at all: no window, no timers, no processes, and its IPC target
 // disappears (so its keybind quietly does nothing). Flags live in settings.json.
 Scope {
+    FirstRun {}              // one-time setup questions
     BootSound {}             // chime on start and wake
     SettingsPanel {}
     HolidayLayer {}          // holiday decorations; Settings > Holidays

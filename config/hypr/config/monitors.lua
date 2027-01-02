@@ -3,11 +3,10 @@
 ------------------
 
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
--- Any screen, laptop or desktop: its preferred resolution, placed automatically.
--- For a fixed setup, add a rule with the name shown by `hyprctl monitors`.
+-- Laptop display: Left, horizontal
 hl.monitor({
-	output = "",
-	mode = "preferred",
-	position = "auto",
-	scale = 1,
+	output = "eDP-1",
+	mode = "1366x768@60",
+	position = "0x0",
+	scale = 01,
 })

@@ -16,3 +16,4 @@ HolidayLayer HolidayLayer.qml
 HolidayPanel HolidayPanel.qml
 Launcher Launcher.qml
 CaffeineMenu CaffeineMenu.qml
+FirstRun 1.0 FirstRun.qml

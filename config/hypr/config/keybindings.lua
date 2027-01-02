@@ -51,6 +51,22 @@ hl.device({
 
 local mainMod = "SUPER" -- Sets "Windows" key as main modifier
 -- Example binds, see https://wiki.hypr.land/Configuring/Basics/Binds/ for more
+-- The first-run setup creates this file when you say no to the default bindings.
+local flag = io.open(os.getenv("HOME") .. "/.config/hypr/no-default-binds", "r")
+local minimal = flag ~= nil
+if flag then flag:close() end
+
+if minimal then
+	-- just enough to use the desktop; add your own below
+	hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal))
+	hl.bind(mainMod .. " + SPACE", hl.dsp.exec_cmd(menu))
+	hl.bind(mainMod .. " + Z", hl.dsp.exec_cmd("qs ipc call settings toggle"))
+	hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("qs ipc call powermenu toggle"))
+	hl.bind("ALT + F4", hl.dsp.window.close())
+	for i = 1, 10 do
+		hl.bind(mainMod .. " + " .. i % 10, hl.dsp.focus({ workspace = i }))
+	end
+else
 hl.bind(mainMod .. " + T", hl.dsp.exec_cmd(terminal))
 hl.bind(mainMod .. " + F", hl.dsp.exec_cmd(bowser))
 hl.bind(mainMod .. " + P", hl.dsp.exec_cmd("qs ipc call powermenu toggle"))
@@ -142,6 +158,8 @@ hl.bind("ALT +  mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind("ALT + mouse:273", hl.dsp.window.resize(), { mouse = true })
 hl.bind(mainMod .. "+ mouse:273", hl.dsp.window.close(), { mouse = true })
 
+end
+
 -- Hardware controls. SwayOSD performs the change and displays the on-screen indicator;
 -- each physical key is bound exactly once (the old wpctl/brightnessctl duplicates caused
 -- double volume/brightness changes and competing microphone mute states).
@@ -172,6 +190,7 @@ hl.bind("XF86AudioPause", hl.dsp.exec_cmd("swayosd-client --playerctl play-pause
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("playerctl next"), { locked = true })
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("playerctl previous"), { locked = true })
 
+if not minimal then
 hl.bind(mainMod .. "+SHIFT+G", function()
 	local game_mode = (hl.get_config("animations.enabled") == false)
 
@@ -227,3 +246,4 @@ hl.bind(mainMod .. " + CTRL + SPACE", function()
 		end
 	end
 end)
+end

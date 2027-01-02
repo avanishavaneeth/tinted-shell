@@ -4,7 +4,7 @@
 hl.config({
   decoration = {
     active_opacity = 1.0,
-    rounding = 18,
+    rounding = 12,
   },
   general = {
     resize_on_border = true,
