@@ -53,8 +53,7 @@ Scope {
 
     property bool trayOpen: false         // the Widgets menu in edit mode
     readonly property var catalog: [
-        { type: "activity", label: "Activity chart", glyph: "\uf1d3", w: 420, h: 190 },
-        { type: "git",      label: "Git status", glyph: "\uf126", w: 288, h: 216 },
+        { type: "activity", label: "GitHub", glyph: "\uf1d3", w: 420, h: 320 },
         { type: "clock",    label: "Clock",    glyph: "\uf017", w: 240, h: 240 },
         { type: "calendar", label: "Calendar", glyph: "\uf073", w: 304, h: 336 },
         { type: "system",   label: "System",   glyph: "\uf2db", w: 288, h: 216 },
@@ -211,6 +210,10 @@ Scope {
                 if (Array.isArray(arr)) {
                     for (var i = 0; i < arr.length; i++) {
                         var o = arr[i]
+                        if (o.type === "git") {      // Git status is now part of the GitHub widget
+                            if (arr.some(x => x.type === "activity")) continue
+                            o.type = "activity"
+                        }
                         if (!root.entry(o.type)) continue
                         var sc = root.screenFor(o.screen || ""), f = root.uiScale
                         widgets.append({ wid: String(o.id), wtype: o.type,
@@ -283,7 +286,6 @@ Scope {
     }
 
     Component { id: clockC;    ClockWidget {} }
-    Component { id: gitC;      GitWidget {} }
     Component { id: activityC; ActivityWidget {} }
     Component { id: calendarC; CalendarWidget {} }
     Component { id: systemC;   SystemWidget {} }
@@ -299,7 +301,7 @@ Scope {
     Component { id: weatherC;  WeatherCard {} }
     Component { id: focusC;    FocusWidget {} }
     function compFor(type) {
-        return type === "activity" ? activityC : type === "git" ? gitC : type === "clock" ? clockC : type === "calendar" ? calendarC
+        return type === "activity" ? activityC : type === "clock" ? clockC : type === "calendar" ? calendarC
              : type === "system" ? systemC : type === "battery" ? batteryC
              : type === "photo" ? photoC
              : type === "stopwatch" ? stopwatchC : type === "world" ? worldC
