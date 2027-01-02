@@ -34,7 +34,7 @@ Scope {
     // any note widget needs the keyboard, so the layer asks for focus on demand
     property bool hasNotes: false
     property bool confirmClear: false
-    onEditModeChanged: { revealed = ""; if (!editMode) confirmClear = false }
+    onEditModeChanged: { revealed = ""; hideMenu = false; if (!editMode) { confirmClear = false; trayOpen = false } }
     // any panel or menu open: every widget fades out until it closes
     readonly property bool covered: ShellState.panelOpen
     onCoveredChanged: if (covered) { revealed = ""; hideTimer.stop() }
@@ -51,7 +51,9 @@ Scope {
         tuckRev++; refreshFlags(); saveTimer.restart()
     }
 
+    property bool trayOpen: false         // the Widgets menu in edit mode
     readonly property var catalog: [
+        { type: "activity", label: "Activity chart", glyph: "\uf1d3", w: 420, h: 190 },
         { type: "git",      label: "Git status", glyph: "\uf126", w: 288, h: 216 },
         { type: "clock",    label: "Clock",    glyph: "\uf017", w: 240, h: 240 },
         { type: "calendar", label: "Calendar", glyph: "\uf073", w: 304, h: 336 },
@@ -77,6 +79,17 @@ Scope {
 
     // ---- hide to a corner or a side ------------------------------------------------
     property bool autoHide: true          // master switch (edit mode)
+    property var stays: ({})              // widget types that never auto-hide
+    property bool hideMenu: false         // the Auto-hide menu in edit mode
+    function saveHide() { hideStore.setText(JSON.stringify({ on: autoHide, stays: Object.keys(stays) })) }
+    function toggleHides(type) {
+        var s = Object.assign({}, stays)
+        if (s[type]) delete s[type]
+        else s[type] = true
+        stays = s
+        revealed = ""; hideTimer.stop(); tuckRev++
+        saveHide()
+    }
     property string revealed: ""          // "screen|widget id": the one widget popped out
     property int inUse: 0                 // popped-out widget is being pressed or typed in
     property int pressing: 0              // mouse button held on it
@@ -98,7 +111,7 @@ Scope {
         var fx = 0, fy = 0, n = 0, x0 = scr.width, y0 = scr.height, x1 = 0, y1 = 0
         for (var i = 0; i < widgets.count; i++) {
             var m = widgets.get(i)
-            if ((only && m.wid !== only) || (m.wscreen !== "" && m.wscreen !== scr.name)) continue
+            if (stays[m.wtype] || (only && m.wid !== only) || (m.wscreen !== "" && m.wscreen !== scr.name)) continue
             var c = cornerOf(m.wx, m.wy, m.ww, m.wh, scr.width, scr.height)
             if (!c || (zone && c !== zone)) continue
             fx = Math.max(fx, dirX(c) < 0 ? m.wx + m.ww : dirX(c) > 0 ? scr.width - m.wx : 0)
@@ -116,7 +129,7 @@ Scope {
         var found = ""
         for (var i = 0; i < widgets.count; i++) {
             var m = widgets.get(i)
-            if (m.wscreen !== "" && m.wscreen !== scr.name) continue
+            if (stays[m.wtype] || (m.wscreen !== "" && m.wscreen !== scr.name)) continue
             var c = cornerOf(m.wx, m.wy, m.ww, m.wh, scr.width, scr.height)
             if (!c) continue
             var pad = m.wid === keep ? 24 : 0          // a little slack so it doesn't flicker
@@ -160,9 +173,19 @@ Scope {
         path: Quickshell.shellDir + "/widget-autohide.json"
         watchChanges: false
         printErrors: false
-        onLoaded: root.autoHide = hideStore.text().trim() !== "false"
+        onLoaded: {
+            try {
+                var d = JSON.parse(hideStore.text())
+                if (typeof d === "boolean") { root.autoHide = d; return }    // the old format
+                var s = ({})
+                for (var i = 0; i < (d.stays || []).length; i++) s[d.stays[i]] = true
+                root.stays = s
+                root.autoHide = d.on !== false
+                root.tuckRev++
+            } catch (e) {}
+        }
     }
-    function toggleAutoHide() { autoHide = !autoHide; revealed = ""; hideTimer.stop(); hideStore.setText(String(autoHide)) }
+    function toggleAutoHide() { autoHide = !autoHide; revealed = ""; hideTimer.stop(); saveHide() }
 
     // UI scale (Settings > Appearance). Positions are saved as at 100%: a scaled screen is a
     // different size in Qt's units, so keep each widget's place in the free space.
@@ -261,6 +284,7 @@ Scope {
 
     Component { id: clockC;    ClockWidget {} }
     Component { id: gitC;      GitWidget {} }
+    Component { id: activityC; ActivityWidget {} }
     Component { id: calendarC; CalendarWidget {} }
     Component { id: systemC;   SystemWidget {} }
     Component { id: mediaC;    MediaWidget {} }
@@ -275,7 +299,7 @@ Scope {
     Component { id: weatherC;  WeatherCard {} }
     Component { id: focusC;    FocusWidget {} }
     function compFor(type) {
-        return type === "git" ? gitC : type === "clock" ? clockC : type === "calendar" ? calendarC
+        return type === "activity" ? activityC : type === "git" ? gitC : type === "clock" ? clockC : type === "calendar" ? calendarC
              : type === "system" ? systemC : type === "battery" ? batteryC
              : type === "photo" ? photoC
              : type === "stopwatch" ? stopwatchC : type === "world" ? worldC
@@ -484,7 +508,7 @@ Scope {
                         required property int wvar
                         required property string wsrc
 
-                        readonly property bool hides: cornerName !== "" && root.autoHide && !root.editMode
+                        readonly property bool hides: cornerName !== "" && root.autoHide && !root.stays[wtype] && !root.editMode
                         readonly property bool mine: (wscreen === "" || wscreen === win.scr.name) && hides === win.isTop
                         readonly property string cornerName: root.cornerOf(x, y, width, height, area.width, area.height)
                         onMineChanged: Qt.callLater(win.rescan)
@@ -568,21 +592,35 @@ Scope {
                         spacing: 14
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
-                            text: "Drag to move  -  corner to resize  -  tick or drag from the list"
+                            text: "Drag to move  -  corner to resize"
                             font.family: M3.font; font.pixelSize: 13; color: M3.surfaceVariantText
                         }
                         Rectangle {
+                            id: widgetsBtn
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 130; height: 36; radius: Theme.r(18)
+                            width: 112; height: 36; radius: Theme.r(18)
+                            color: root.trayOpen ? M3.primaryContainer : M3.surfaceContainer
+                            Text {
+                                anchors.centerIn: parent
+                                text: "Widgets" + (root.trayOpen ? "  \u25b4" : "  \u25be")
+                                font.family: M3.font; font.pixelSize: 13; font.weight: Font.Medium
+                                color: M3.surfaceText
+                            }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                        onClicked: { root.hideMenu = false; root.trayOpen = !root.trayOpen } }
+                        }
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 150; height: 36; radius: Theme.r(18)
                             color: root.autoHide ? M3.primaryContainer : M3.surfaceContainer
                             Behavior on color { ColorAnimation { duration: Motion.widget(140) } }
                             Text {
                                 anchors.centerIn: parent
-                                text: root.autoHide ? "Auto-hide on" : "Auto-hide off"
+                                text: (root.autoHide ? "Auto-hide on" : "Auto-hide off") + (root.hideMenu ? "  \u25b4" : "  \u25be")
                                 font.family: M3.font; font.pixelSize: 13; font.weight: Font.Medium
                                 color: M3.surfaceText
                             }
-                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleAutoHide() }
+                            MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { root.trayOpen = false; root.hideMenu = !root.hideMenu } }
                         }
                         Rectangle {
                             id: clearBtn
@@ -639,14 +677,18 @@ Scope {
                 Rectangle {
                     id: tray
                     z: 100000
-                    anchors { verticalCenter: parent.verticalCenter; right: parent.right; rightMargin: root.editMode ? 24 : -width }
-                    Behavior on anchors.rightMargin { NumberAnimation { duration: Motion.widget(560)
-                        easing.type: Easing.BezierSpline; easing.bezierCurve: Motion.spring } }
+                    // drops down under the Widgets button
+                    anchors { top: topBar.bottom; topMargin: M3.space2 }
+                    x: Math.max(12, Math.min(parent.width - width - 12,
+                                             topBar.x + topRow.x + widgetsBtn.x + (widgetsBtn.width - width) / 2))
+                    scale: root.trayOpen ? 1 : 0.94
+                    transformOrigin: Item.Top
+                    Behavior on scale { NumberAnimation { duration: Motion.widget(220); easing.type: Easing.OutCubic } }
                     width: 260
-                    height: Math.min(parent.height - 180, heading.height + trayList.implicitHeight + 3 * M3.space3)
+                    height: Math.min(parent.height - y - 24, heading.height + trayList.implicitHeight + 3 * M3.space3)
                     radius: M3.cornerXL
                     color: M3.surfaceContainerHigh
-                    opacity: root.editMode ? 1 : 0
+                    opacity: root.editMode && root.trayOpen ? 1 : 0
                     visible: opacity > 0
                     Behavior on opacity { NumberAnimation { duration: Motion.widget(200) } }
                     MouseArea { anchors.fill: parent }   // swallow clicks
@@ -741,6 +783,67 @@ Scope {
                                         }
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+
+                // Auto-hide menu: one master switch, then one per widget on the desktop
+                Rectangle {
+                    id: hidePanel
+                    z: 100003
+                    anchors { top: topBar.bottom; topMargin: M3.space2; horizontalCenter: topBar.horizontalCenter }
+                    width: 280
+                    height: Math.min(parent.height - y - 24, hideList.implicitHeight + 2 * M3.space3)
+                    radius: M3.cornerXL
+                    color: M3.surfaceContainerHigh
+                    border.width: 1; border.color: M3.outlineVariant
+                    opacity: root.editMode && root.hideMenu ? 1 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: Motion.widget(180) } }
+                    MouseArea { anchors.fill: parent }   // swallow clicks
+
+                    Flickable {
+                        anchors { fill: parent; margins: M3.space3 }
+                        clip: true
+                        contentHeight: hideList.implicitHeight
+                        boundsBehavior: Flickable.StopAtBounds
+                        Column {
+                            id: hideList
+                            width: parent.width
+                            spacing: 2
+                            Item {
+                                width: parent.width; height: 40
+                                Text { x: M3.space2; anchors.verticalCenter: parent.verticalCenter; text: "Auto-hide"
+                                       font.family: M3.font; font.pixelSize: M3.titleSize; font.weight: M3.weightMedium; color: M3.surfaceText }
+                                SettingsSwitch { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                                 checked: root.autoHide; onToggled: root.toggleAutoHide() }
+                            }
+                            Repeater {
+                                model: root.catalog.filter(c => root.placed[c.type])
+                                Item {
+                                    id: hideRow
+                                    required property var modelData
+                                    width: hideList.width; height: 36
+                                    opacity: root.autoHide ? 1 : M3.stateDisabled
+                                    Text { x: M3.space2; anchors.verticalCenter: parent.verticalCenter
+                                           text: hideRow.modelData.label
+                                           font.family: M3.font; font.pixelSize: M3.bodySmallSize; color: M3.surfaceText }
+                                    SettingsSwitch {
+                                        anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                                        scale: 0.8
+                                        enabled: root.autoHide
+                                        opacity: 1
+                                        checked: !root.stays[hideRow.modelData.type]
+                                        onToggled: root.toggleHides(hideRow.modelData.type)
+                                    }
+                                }
+                            }
+                            Text {
+                                width: parent.width - 2 * M3.space2; x: M3.space2; topPadding: M3.space2
+                                wrapMode: Text.WordWrap
+                                text: "Only widgets near a screen edge can hide."
+                                font.family: M3.font; font.pixelSize: M3.microSize; color: M3.surfaceVariantText
                             }
                         }
                     }

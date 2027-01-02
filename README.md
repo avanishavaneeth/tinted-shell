@@ -94,6 +94,22 @@ Some features need extra tools that aren't installed by the script:
 NetworkManager, BlueZ, Tesseract, wl-clipboard, KDE Connect, Yazi and
 Nautilus. Think of them as the supporting cast.
 
+## What's new
+
+- **First-run setup:** a few yes / no questions, then a short tour.
+  Reopen with `qs ipc call setup open` or `qs ipc call setup tour`.
+- **Recorder:** voice to text with live, editable words, computer sound,
+  or a 30-second screen clip. Saved to `~/Recordings`. For voice to text,
+  run `bash ~/.config/quickshell/scripts/setup-stt.sh` once.
+- **Focus Hub:** a file tree that opens in Obsidian, and a Pomodoro with
+  custom lengths and rounds.
+- **Widgets:** press `Super + V`, then **Widgets**, to add or remove them.
+- **Activity chart:** counts your local commits. To show your public
+  GitHub chart, run `git config --global github.user <name>`.
+- **Websites:** type or paste an address in the launcher to open it.
+- **File defaults (optional):** `scripts/set-default-apps.sh` in your
+  Quickshell folder opens code in Neovim and PDFs in a PDF reader.
+
 ## Web preview
 
 A compact browser in the launcher, powered by Qt WebEngine. Small
@@ -122,7 +138,7 @@ party.
 | `Super + X`       | Region screenshot                |
 | `Super + C`       | Clipboard                        |
 | `Super + Y`       | KDE Connect                      |
-| `Super + Alt + S` | Voice note                       |
+| `Super + Alt + S` | Recorder                         |
 | `Super + I`       | Lock                             |
 | `Super + P`       | Power menu                       |
 
