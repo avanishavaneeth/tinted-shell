@@ -381,7 +381,7 @@ Scope {
             exclusionMode: ExclusionMode.Ignore
             WlrLayershell.layer: isTop ? WlrLayer.Top : WlrLayer.Bottom
             WlrLayershell.namespace: "quickshell:desktopwidgets"
-            WlrLayershell.keyboardFocus: root.hasNotes && !root.covered ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+            WlrLayershell.keyboardFocus: (root.hasNotes || !!root.placed["activity"]) && !root.covered ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
             // widget being dragged out of the tray
             property string ghostType: ""

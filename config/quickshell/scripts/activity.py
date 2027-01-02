@@ -30,6 +30,19 @@ def from_github(user):
     return days
 
 
+def open_issues(user):
+    url = "https://api.github.com/search/issues?q=is:issue+is:open+user:{}&per_page=10".format(user)
+    req = urllib.request.Request(url, headers={"User-Agent": "tinted-shell"})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.load(r)
+        return {"count": data["total_count"], "items": [
+            {"title": i["title"], "url": i["html_url"], "repo": i["repository_url"].rsplit("/", 1)[-1]}
+            for i in data["items"]]}
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 def from_local():
     count = Counter()
     for repo in repos():
@@ -42,15 +55,17 @@ def from_local():
 
 def main():
     user = git("config", "--global", "github.user")
-    if re.fullmatch(r"[A-Za-z0-9-]{1,39}", user):
+    valid = bool(re.fullmatch(r"[A-Za-z0-9-]{1,39}", user))
+    extra = {"user": user if valid else "", "issues": open_issues(user) if valid else None}
+    if valid:
         try:
             days = from_github(user)
             if days:
-                print(json.dumps({"source": "GitHub: " + user, "days": days}))
+                print(json.dumps({"source": "GitHub", "days": days, **extra}))
                 return
         except OSError:
             pass
-    print(json.dumps({"source": "Local commits", "days": from_local()}))
+    print(json.dumps({"source": "Local commits", "days": from_local(), **extra}))
 
 
 if __name__ == "__main__":
